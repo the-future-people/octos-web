@@ -25,6 +25,8 @@ const PROFORMA_ROLES = ['BRANCH_MANAGER', 'REGIONAL_MANAGER', 'BELT_MANAGER', 'S
 const getServices = () => client.get('/api/v1/communications/quote/services/').then(r => r.data.services)
 const priceQuote = (id, lines) => client.post(`/api/v1/communications/${id}/quote/price/`, { lines }).then(r => r.data)
 const sendQuote = (id, body) => client.post(`/api/v1/communications/${id}/quote/send/`, body).then(r => r.data)
+// Who a proforma can go to: the person, or a business they represent (30 Nov 2026).
+const getQuoteFor = id => client.get(`/api/v1/communications/${id}/quote/for/`).then(r => r.data)
 
 const Svg = ({ size: s = 18, children, ...p }) => (
   <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
@@ -267,6 +269,9 @@ export default function QuotePanel({ conv, name: whole = '', messages, onClose, 
   const [pdf, setPdf] = useState(true)
   const [error, setError] = useState('')
   const [customer, setCustomer] = useState(null)        // asked for when a proforma needs it
+  const [forBiz, setForBiz] = useState(null)            // a proforma in a business's name
+  const { data: quoteFor } = useQuery({ queryKey: ['quote-for', conv.id], queryFn: () => getQuoteFor(conv.id), staleTime: 60_000 })
+  const businesses = quoteFor?.businesses || []
   const { data: services } = useQuery({ queryKey: ['quote-services'], queryFn: getServices, staleTime: 5 * 60_000 })
 
   // This chat's files from the customer, newest first, never a deleted one.
@@ -296,6 +301,7 @@ export default function QuotePanel({ conv, name: whole = '', messages, onClose, 
     mutationFn: how => sendQuote(conv.id, {
       lines: lines.map(payload), how, pdf,
       ...(how === 'proforma' && customer ? { customer: customerBody(customer) } : {}),
+      ...(how === 'proforma' && forBiz ? { for_business: forBiz.id } : {}),
     }),
     onSuccess: () => { setError(''); onSent?.() },
     onError: (err, how) => {
@@ -347,6 +353,23 @@ export default function QuotePanel({ conv, name: whole = '', messages, onClose, 
             Attach the quote as a PDF
           </label>
         </div>
+        {!customer && businesses.length > 0 && (
+          <div className="flex flex-col gap-1.5" role="radiogroup" aria-label="Proforma in the name of">
+            <span className="text-[12px] font-bold text-[#404040]">A proforma in the name of</span>
+            <div className="flex gap-2 flex-wrap">
+              {[[null, quoteFor?.person?.name || name], ...businesses.map(b => [b, b.name])].map(([b, label]) => {
+                const on = (b?.id ?? null) === (forBiz?.id ?? null)
+                return (
+                  <button key={b?.id ?? 'person'} type="button" role="radio" aria-checked={on} onClick={() => setForBiz(b)}
+                    className={`h-[36px] px-3 rounded-[10px] text-[13px] font-semibold border ${on ? 'bg-[#080808] text-white border-transparent' : 'bg-white border-[#D4D4D4] text-[#080808]'}`}>
+                    {label}
+                  </button>
+                )
+              })}
+            </div>
+            {forBiz && <span className="text-[12px] text-[#616161]">The proforma goes in {forBiz.name}’s name. A payment link or counter order stays in {name}’s.</span>}
+          </div>
+        )}
         {error && <p role="alert" className="m-0 text-[12.5px] text-[#B30000]">{error}</p>}
         {customer ? (
           <button type="button" onClick={() => send.mutate('proforma')} disabled={!canSend || !customerReady(customer)}

@@ -213,10 +213,10 @@ function CustomerPage({ id, onClose }) {
                 {credit && <span className="h-[20px] px-1.5 rounded-full text-[11px] font-bold bg-[#D3F2DE] text-[#15803D] inline-flex items-center">Credit account</span>}
                 {c.is_priority && <span className="h-[20px] px-1.5 rounded-full text-[11px] font-bold bg-[#FFE1E1] inline-flex items-center" style={{ color: RED }}>Priority</span>}
               </div>
-              {c.phone && (
-                <a href={`tel:${c.phone}`} className="mt-3.5 h-[40px] px-4 rounded-full inline-flex items-center gap-2 text-[15px] font-semibold"
+              {(c.phone || c.contact_phone) && (
+                <a href={`tel:${c.phone || c.contact_phone}`} className="mt-3.5 h-[40px] px-4 rounded-full inline-flex items-center gap-2 text-[15px] font-semibold"
                   style={{ background: '#D3F2DE', color: '#15803D' }}>
-                  <Svg d={PHONE} size={16} />Call {c.phone}
+                  <Svg d={PHONE} size={16} />Call {c.phone || c.contact_phone}
                 </a>
               )}
             </div>
@@ -242,7 +242,7 @@ function CustomerPage({ id, onClose }) {
             {tab === 'profile' ? (
               <>
                 <div className={`${card} mt-3 divide-y divide-black/[0.06]`}>
-                  {[['Phone', c.phone], c.secondary_phone && ['Second number', c.secondary_phone], ['Email', c.email], ['Address', c.address]].filter(Boolean).map(([label, v]) => (
+                  {[['Phone', c.phone || (c.contact_phone ? `${c.contact_phone} (rep’s)` : '')], c.secondary_phone && ['Second number', c.secondary_phone], ['Email', c.email], ['Address', c.address]].filter(Boolean).map(([label, v]) => (
                     <div key={label} className="flex items-center justify-between gap-3 px-4 py-2.5">
                       <span className="text-[15px] text-[#6E6E73]">{label}</span>
                       <span className="text-[15px] font-medium text-right truncate tabular-nums">{v || '—'}</span>
@@ -363,7 +363,7 @@ export default function CustomersPhone() {
                             <Tier tier={c.tier} />
                           </span>
                           <span className="block text-[13px] text-[#6E6E73] truncate tabular-nums">
-                            {c.customer_type !== 'INDIVIDUAL' && c.full_name ? `${titleCase(c.full_name)} · ` : ''}{c.phone}
+                            {c.customer_type !== 'INDIVIDUAL' && c.full_name ? `${titleCase(c.full_name)} · ` : ''}{c.phone || c.contact_phone}
                           </span>
                           {c.affiliation_name && c.affiliation_active && <span className="block text-[12.5px] text-[#2563EB] truncate">Works with {c.affiliation_name}</span>}
                         </span>

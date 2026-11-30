@@ -9,11 +9,15 @@
 // rather than boxes, so the whole form is short; the title sets the
 // gender (still changeable); Enter registers; "Register another after
 // this" keeps the form open for a group.
+//
+// A business on a person's number (30 Nov 2026): when the number typed for a
+// business is already a person's, the form offers to register the business
+// with them as its rep. The number stays theirs; the business uses it.
 
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { createCustomer, lookupCustomer, getCustomers } from '../../api/bm'
+import { createCustomer, lookupCustomer, getCustomers, registerBusinessOnNumber } from '../../api/bm'
 import JobSuccessOverlay from '../shared/JobSuccessOverlay'
 import PhoneInput from '../shared/PhoneInput'
 import { invalidateAfterCustomerRegistered } from '../../api/invalidations'
@@ -104,6 +108,13 @@ export default function NewCustomerModal({ onClose, onSuccess, onUseExisting }) 
 
   const isIndividual = form.customer_type === 'INDIVIDUAL'
   const orgWord = form.customer_type === 'BUSINESS' ? 'Business' : 'Institution'
+  // The number is a person's, and this is a business: it may borrow theirs.
+  const [borrow, setBorrow] = useState(null)
+  const [borrowRole, setBorrowRole] = useState('REP')
+  const lender = !isIndividual && phoneStatus?.found && phoneStatus.customer.customer_type === 'INDIVIDUAL'
+    ? phoneStatus.customer : null
+  const borrowing = !!(borrow && lender && borrow.id === lender.id)
+  const ownNumber = () => { setBorrow(null); resetLookup(); set('phone', ''); setPhoneCheck({ valid: false, problem: '' }); setFormKey(k => k + 1) }
 
   const set = (key, val) => setForm(f => ({ ...f, [key]: val }))
   const setTitle = title => setForm(f => ({
@@ -133,14 +144,14 @@ export default function NewCustomerModal({ onClose, onSuccess, onUseExisting }) 
   }
 
   const { mutate, isPending } = useMutation({
-    mutationFn: payload => createCustomer(payload),
+    mutationFn: payload => (payload.on_number ? registerBusinessOnNumber(payload.on_number, payload) : createCustomer(payload)),
     onSuccess: res => {
       invalidateAfterCustomerRegistered(queryClient)
       const name = nameOf(res.data) || 'Customer'
       if (another) {
         // Ready for the next one: same kind of customer, a clean form.
         setForm({ ...BLANK, customer_type: form.customer_type })
-        setGenderTouched(false); setAffiliation(null); setAffQuery('')
+        setGenderTouched(false); setAffiliation(null); setAffQuery(''); setBorrow(null); setBorrowRole('REP')
         setPhoneCheck({ valid: false, problem: '' }); setAltCheck({ valid: true, problem: '', text: '' })
         resetLookup(); setFormKey(k => k + 1)
         setJustDone(name)
@@ -159,6 +170,14 @@ export default function NewCustomerModal({ onClose, onSuccess, onUseExisting }) 
   function submit(e) {
     e?.preventDefault()
     setError('')
+    if (borrowing) {
+      if (!form.company_name.trim()) return setError(`Enter the ${orgWord.toLowerCase()}’s name.`)
+      if (!form.address.trim()) return setError(`Enter the ${orgWord.toLowerCase()}’s address.`)
+      return mutate({ on_number: borrow.id, company_name: form.company_name, address: form.address,
+                      customer_type: form.customer_type, institution_subtype: form.institution_subtype,
+                      email: form.email, role: borrowRole })
+    }
+    if (lender) return setError(`This is ${nameOf(lender)}’s number: choose how to register the ${orgWord.toLowerCase()}.`)
     if (!phoneCheck.valid) return setError(phoneCheck.problem || 'Enter their phone number.')
     if (phoneStatus === 'checking') return setError('One moment: checking the number…')
     if (phoneStatus?.found) return setError('This number is already registered.')
@@ -215,7 +234,31 @@ export default function NewCustomerModal({ onClose, onSuccess, onUseExisting }) 
           <PhoneInput key={`p${formKey}`} value={form.phone} onChange={onPhone} autoFocus className={P_PHONE} />
           {phoneStatus === 'checking' && <p className="m-0 mt-2 text-[13px] text-[#8A8A8E]">Checking whether they’re already here…</p>}
           {phoneStatus?.found === false && <p className="m-0 mt-2 text-[13px] font-semibold text-[#15803D]">New number: carry on</p>}
-          {phoneStatus?.found && (
+          {lender && (
+            <div className="mt-3 px-3.5 py-3 rounded-[14px] bg-[#EEF2FF]">
+              <div className="text-[12.5px] font-semibold text-[#3730A3]">This number is a person’s</div>
+              <div className="text-[15px] text-[#1E1B4B] mt-0.5">
+                <b>{nameOf(lender)}</b>. {borrowing
+                  ? `The ${orgWord.toLowerCase()} uses their number, with them as its contact.`
+                  : `Register the ${orgWord.toLowerCase()} with them as its rep? The number stays theirs.`}
+              </div>
+              {borrowing ? (
+                <button type="button" onClick={() => setBorrow(null)} className="mt-2 text-[15px] font-semibold text-[#3730A3]">Undo</button>
+              ) : (
+                <div className="mt-2.5 flex flex-col gap-2">
+                  <button type="button" onClick={() => setBorrow(lender)}
+                    className="w-full h-[44px] rounded-[12px] bg-[#1C1C1E] text-white text-[15px] font-semibold">Yes, with them as rep</button>
+                  <button type="button" onClick={ownNumber}
+                    className="w-full h-[44px] rounded-[12px] bg-white text-[#3730A3] text-[15px] font-semibold">Use the {orgWord.toLowerCase()}’s own number</button>
+                  <button type="button" onClick={() => { if (onUseExisting) onUseExisting(lender); close() }}
+                    className="w-full h-[44px] rounded-[12px] bg-white text-[#3730A3] text-[15px] font-semibold">
+                    {onUseExisting ? 'It’s them: use their account' : 'It’s them: no need to register'}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+          {phoneStatus?.found && !lender && (
             <div className="mt-3 px-3.5 py-3 rounded-[14px] bg-[#FFF2F2]">
               <div className="text-[12.5px] font-semibold text-[#B91C1C]">Already registered</div>
               <div className="text-[15.5px] font-semibold text-[#1C1C1E] truncate">{nameOf(phoneStatus.customer)}</div>
@@ -247,6 +290,18 @@ export default function NewCustomerModal({ onClose, onSuccess, onUseExisting }) 
             </>
           )}
           {!isIndividual && <div className="px-4 pt-3 pb-1 text-[12.5px] font-semibold text-[#8A8A8E]">Contact person</div>}
+          {borrowing ? (
+            <div className="flex items-center gap-3 px-4 py-3">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px] font-semibold text-[#1C1C1E] truncate">{nameOf(borrow)}</span>
+                <span className="block text-[13px] text-[#8A8A8E]">From their account</span>
+              </span>
+              <select value={borrowRole} onChange={e => setBorrowRole(e.target.value)} aria-label="Their role"
+                className="h-[36px] px-2 rounded-[9px] bg-[#F2F2F4] text-[16px] text-[#1C1C1E] outline-none">
+                <option value="REP">Rep</option><option value="STAFF">Staff</option><option value="OWNER">Owner</option>
+              </select>
+            </div>
+          ) : (<>
           <div className="flex items-center">
             <select value={form.title} onChange={e => setTitle(e.target.value)} aria-label="Title"
               className="h-[48px] pl-4 pr-1 bg-transparent text-[16px] text-[#1C1C1E] outline-none border-r border-black/[0.06]">
@@ -256,6 +311,7 @@ export default function NewCustomerModal({ onClose, onSuccess, onUseExisting }) 
             <input value={form.first_name} onChange={e => set('first_name', e.target.value)} aria-label="First name" placeholder="First name" className={P_FIELD} />
           </div>
           <input value={form.last_name} onChange={e => set('last_name', e.target.value)} aria-label="Last name" placeholder="Last name (optional)" className={P_FIELD} />
+          </>)}
           {isIndividual && (
             <div className="flex items-center justify-between px-4 py-2">
               <span className="text-[16px] text-[#1C1C1E]">Gender</span>
@@ -321,7 +377,7 @@ export default function NewCustomerModal({ onClose, onSuccess, onUseExisting }) 
         </label>
         <button type="submit" disabled={isPending} className="w-full h-[50px] rounded-[16px] text-white text-[16px] font-semibold disabled:opacity-50"
           style={{ background: 'linear-gradient(135deg,#EF1C2C 0%,#C8000F 100%)' }}>
-          {isPending ? 'Registering…' : 'Register customer'}
+          {isPending ? 'Registering…' : borrowing ? `Register ${orgWord.toLowerCase()}` : 'Register customer'}
         </button>
       </div>
     </form>,
@@ -382,7 +438,31 @@ export default function NewCustomerModal({ onClose, onSuccess, onUseExisting }) 
           <PhoneInput key={`p${formKey}`} value={form.phone} onChange={onPhone} autoFocus />
           {phoneStatus === 'checking' && <p className="mt-1 text-[11px] text-[var(--text-3)]">Checking whether they’re already here…</p>}
           {phoneStatus?.found === false && <p className="mt-1 text-[11px] font-semibold text-emerald-700">New number: carry on</p>}
-          {phoneStatus?.found && (
+          {lender && (
+            <div className="mt-2 px-3.5 py-3 rounded-xl bg-indigo-50 border border-indigo-200">
+              <p className="text-[10px] font-black tracking-wider text-indigo-800 uppercase">This number is a person’s</p>
+              <p className="mt-1 text-sm text-indigo-950">
+                <b>{nameOf(lender)}</b> · Individual. {borrowing
+                  ? `The ${orgWord.toLowerCase()} uses their number, with them as its contact.`
+                  : `Register the ${orgWord.toLowerCase()} with them as its rep? The number stays theirs, and the ${orgWord.toLowerCase()} uses it as its contact.`}
+              </p>
+              {borrowing ? (
+                <button type="button" onClick={() => setBorrow(null)} className="mt-2 text-xs font-bold text-indigo-700">Undo</button>
+              ) : (
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setBorrow(lender)}
+                          className="px-3 py-2 rounded-lg bg-[var(--text)] text-white text-xs font-bold">Yes, with them as rep</button>
+                  <button type="button" onClick={ownNumber}
+                          className="px-3 py-2 rounded-lg border border-indigo-200 bg-white text-indigo-800 text-xs font-bold">Use the {orgWord.toLowerCase()}’s own number</button>
+                  <button type="button" onClick={() => { if (onUseExisting) onUseExisting(lender); close() }}
+                          className="px-3 py-2 rounded-lg border border-indigo-200 bg-white text-indigo-800 text-xs font-bold">
+                    {onUseExisting ? 'It’s them: use their account' : 'It’s them: no need to register'}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+          {phoneStatus?.found && !lender && (
             <div className="mt-2 flex items-center gap-3 px-3 py-2.5 rounded-xl bg-[var(--red-bg)] border border-[var(--red-border)]">
               <div className="min-w-0">
                 <p className="text-[10px] font-black tracking-wider text-[var(--red-text)] uppercase">Already registered</p>
@@ -444,6 +524,22 @@ export default function NewCustomerModal({ onClose, onSuccess, onUseExisting }) 
               )}
             </div>
           )}
+          {borrowing ? (
+            <div>
+              <label className={LABEL}>Contact</label>
+              <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold text-[var(--text)] truncate">{nameOf(borrow)}</div>
+                  <div className="text-[11px] text-[var(--text-3)]">From their account. If the {orgWord.toLowerCase()} gets its own line later, add it on the {orgWord.toLowerCase()}.</div>
+                </div>
+                <label htmlFor="borrow-role" className="text-[11px] text-[var(--text-3)]">Role</label>
+                <select id="borrow-role" value={borrowRole} onChange={e => setBorrowRole(e.target.value)}
+                        className="px-2 py-1.5 text-sm bg-[var(--panel)] border border-[var(--border)] rounded-lg">
+                  <option value="REP">Rep</option><option value="STAFF">Staff</option><option value="OWNER">Owner</option>
+                </select>
+              </div>
+            </div>
+          ) : (
           <div className="grid grid-cols-[88px_1fr_1fr] gap-3">
             <div>
               <label className={LABEL}>Title</label>
@@ -461,6 +557,7 @@ export default function NewCustomerModal({ onClose, onSuccess, onUseExisting }) 
               <input value={form.last_name} onChange={e => set('last_name', e.target.value)} placeholder="Last name" className={INPUT} />
             </div>
           </div>
+          )}
           {isIndividual && (
             <>
               <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -534,7 +631,7 @@ export default function NewCustomerModal({ onClose, onSuccess, onUseExisting }) 
           </button>
           <button type="submit" disabled={isPending}
                   className="px-5 py-2.5 rounded-xl bg-[var(--text)] text-white text-sm font-bold disabled:opacity-40">
-            {isPending ? 'Registering…' : 'Register customer ↵'}
+            {isPending ? 'Registering…' : borrowing ? `Register ${orgWord.toLowerCase()} ↵` : 'Register customer ↵'}
           </button>
         </div>
       </form>

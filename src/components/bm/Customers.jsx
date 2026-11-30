@@ -340,7 +340,7 @@ function CustomersComputer() {
                       {toTitleCase(c.customer_type === 'INDIVIDUAL' ? c.full_name : (c.company_name || c.full_name))}
                     </div>
                     <div className="text-xs text-[var(--text-3)] mt-0.5">
-                      {c.customer_type !== 'INDIVIDUAL' && c.full_name ? `Rep: ${toTitleCase(c.full_name)} · ` : ''}{c.phone}
+                      {c.customer_type !== 'INDIVIDUAL' && c.full_name ? `Rep: ${toTitleCase(c.full_name)} · ` : ''}{c.phone || c.contact_phone}
                     </div>
                     {c.affiliation_name && c.affiliation_active && (
                       <div className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5
@@ -387,7 +387,7 @@ function CustomersComputer() {
                     )}
                   </div>
                   <div className="col-span-2 text-xs text-[var(--text-2)] font-mono">
-                    {c.phone}
+                    {c.phone || (c.contact_phone ? `${c.contact_phone} (rep’s)` : '')}
                   </div>
                   <div className="col-span-2">
                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded border

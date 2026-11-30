@@ -132,6 +132,9 @@ export const getCustomerDetail = (pk) =>
 export const createCustomer   = (payload) =>
   client.post('/api/v1/customers/create/', payload)
 
+// A business or institution on this person's number, with them as its rep (30 Nov 2026).
+export const registerBusinessOnNumber = (personId, payload) =>
+  client.post(`/api/v1/customers/${personId}/business/`, payload)
 export const lookupCustomer   = (params) =>
   client.get('/api/v1/customers/lookup/', { params })
 
