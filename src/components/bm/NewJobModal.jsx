@@ -241,7 +241,7 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
   const branchId = typeof user?.branch === 'object' ? user?.branch?.id : user?.branch
   const branchName = typeof user?.branch === 'object' ? user?.branch?.name : ''
 
-  const { data: selPrice, isFetching: priceLoading } = useQuery({
+  const { data: selPrice, isFetching: priceLoading, error: priceError } = useQuery({
     queryKey: ['selPrice', selected?.id, debouncedQty, debouncedPages,
                selRingSize, selOutputMode, JSON.stringify(specValues)],
     queryFn: () => calculatePrice({
@@ -272,6 +272,10 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
   })
   const addonsPriced = selAddons.length ? (addonQuote?.addons || []) : []
   const itemTotal = (parseFloat(selPrice?.total || 0) + (selAddons.length ? parseFloat(addonQuote?.total || 0) : 0))
+  // Why there's no price, said where the price goes (28 Nov 2026: A5 flyers
+  // at 1 showed "…" for good; the server had said "a minimum of 10").
+  const priceProblem = !selPrice && !priceLoading && priceError
+    ? (priceError.response?.data?.error || priceError.response?.data?.detail || 'This can\'t be priced yet.') : ''
 
   function toggleAddon(a) {
     // Packing: one for all copies unless the customer asks (decided 7 Nov).
@@ -403,7 +407,10 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
 
   const selectService = service => {
     setSelected(service)
-    setSelQty(service.smart_defaults?.quantity || 1)
+    // Never below the form's own minimum (flyers: 10), which the price refuses.
+    const least = parseInt((service.spec_template || []).find(f => f.key === 'quantity')?.min) || 1
+    const start = Math.max(least, service.smart_defaults?.quantity || 1)
+    setSelQty(start); setDebouncedQty(start)
     setSelPages((usesPages(service) && chatFile?.pages) || service.smart_defaults?.pages || 1)
     setSelRingSize(null)   // binding's ring size is a field of its own form
     setSelOutputMode(isPassport(service) ? 'PRINT' : null)
@@ -1247,7 +1254,7 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
             <div>
               <div className="text-[11px] text-emerald-900">Item total</div>
               <div className="text-lg leading-tight font-bold text-emerald-800 tabular-nums" style={{ opacity: priceLoading || addonLoading ? 0.45 : 1 }}>
-                {selPrice ? fmt(itemTotal) : '…'}
+                {selPrice ? fmt(itemTotal) : priceProblem ? <span className="text-[13px] font-semibold">{priceProblem}</span> : '…'}
               </div>
               {selAddons.length > 0 && selPrice && (
                 <div className="text-[11px] text-emerald-900/80">includes finishing {fmt(addonQuote?.total || 0)}</div>
@@ -1596,7 +1603,7 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
             <>
               <div className="flex items-center justify-between mb-2.5 px-0.5">
                 <span className="text-[14px] text-[#6E6E73]">Item total{selAddons.length > 0 && selPrice ? ` · finishing ${fmt(addonQuote?.total || 0)}` : ''}</span>
-                <span className="text-[20px] font-bold tabular-nums text-[#111]" style={{ opacity: priceLoading || addonLoading ? 0.45 : 1 }}>{selPrice ? fmt(itemTotal) : '…'}</span>
+                <span className="text-[20px] font-bold tabular-nums text-[#111]" style={{ opacity: priceLoading || addonLoading ? 0.45 : 1 }}>{selPrice ? fmt(itemTotal) : priceProblem ? <span className="text-[14px] font-semibold">{priceProblem}</span> : '…'}</span>
               </div>
               <button type="button" onClick={addToCart} disabled={!canAdd} className={redButton} style={RED_FILL}>
                 <Icon kind="cart" size={18} />Add to cart

@@ -136,7 +136,7 @@ function LineEditor({ line, n, services, files, onChange, onRemove, only }) {
     const q = (svc.needs || []).find(f => f.key === 'quantity')
     // A file in this chat is ticked for a service that is printed from one.
     const auto = (svc.needs_file || svc.counts_pages) && files.length === 1 ? files[0].id : line.file
-    onChange({ ...line, service: svc, specs, addons: [], quantity: q?.default ?? line.quantity ?? 1, file: auto })
+    onChange({ ...line, service: svc, specs, addons: [], quantity: Math.max(parseInt(q?.min) || 1, q?.default ?? line.quantity ?? 1), file: auto })
   }
   return (
     <div className="border border-[#E6E6E6] rounded-[12px] p-3 flex flex-col gap-2.5 bg-white">
