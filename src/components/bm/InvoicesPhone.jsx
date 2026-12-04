@@ -19,6 +19,7 @@ import { mayDiscount } from '../../api/discounts'
 import PhoneHeader from './PhoneHeader'
 import NewJobModal from './NewJobModal'
 import DiscountPanel from './DiscountPanel'
+import BillSheet from './BillSheet'
 import { InvoiceCreateModal } from './InvoicesTab'
 import ExpiredProformaModal from './ExpiredProformaModal'
 
@@ -121,14 +122,14 @@ function AcceptSheet({ p, busy, onAccept, onClose }) {
         </div>
         <div className="mt-4 px-1 text-[13px] font-semibold text-[#6E6E73]">What was agreed</div>
         <div className="mt-2 p-[3px] rounded-[12px] bg-black/[0.06] flex" role="radiogroup">
-          {[['70', '70% deposit'], ['100', 'Paid in full'], ['CREDIT', 'On credit']].map(([v, label]) => (
+          {[['70', '70% deposit'], ['100', 'Paid in full']].map(([v, label]) => (
             <button key={v} type="button" role="radio" aria-checked={terms === v} onClick={() => setTerms(v)}
               className={`flex-1 h-[36px] rounded-[9px] text-[14px] font-semibold ${terms === v ? 'bg-white text-[#111] shadow-[0_2px_6px_rgba(0,0,0,0.10)]' : 'text-[#3A3A3C]'}`}>
               {label}
             </button>
           ))}
         </div>
-        <p className="m-0 mt-2 px-1 text-[12.5px] text-[#8A8A8E]">Kept on the proforma for reference. The cashier still takes the payment.</p>
+        <p className="m-0 mt-2 px-1 text-[12.5px] text-[#8A8A8E]">Kept on the proforma for reference. The cashier still takes the payment. Work done already and paid later? Use “Done already: bill it”.</p>
         <button type="button" onClick={() => onAccept(terms)} disabled={busy}
           className="mt-5 w-full h-[50px] rounded-[16px] text-white text-[16.5px] font-semibold disabled:opacity-50" style={RED_FILL}>
           {busy ? 'Sending…' : 'Send to the cashier'}
@@ -181,6 +182,7 @@ function Proformas({ onError, creating, setCreating }) {
   const [pricing, setPricing] = useState(null)
   const [sharing, setSharing] = useState(null)
   const [settling, setSettling] = useState(null)       // an expired one: record what's owed, or renew (21 Nov 2026)
+  const [billing, setBilling] = useState(null)         // done already, paid later (3 Dec 2026)
   const list = useList(['proformas-phone', filter], page => getProformas({ status: filter || undefined, page, page_size: PAGE }).then(r => r.data))
   const rows = filter === 'open' ? list.rows.filter(p => !lapsed(p)) : list.rows
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['proformas-phone'] })
@@ -213,6 +215,7 @@ function Proformas({ onError, creating, setCreating }) {
     const live = (p.status === 'ISSUED' || p.status === 'DRAFT') && !lapsed(p)
     return [
       p.status === 'ISSUED' && !p.is_expired && !lapsed(p) && { label: 'Accept · send to the cashier', strong: true, onClick: () => setAccepting(p) },
+      p.status === 'ISSUED' && !p.is_expired && !lapsed(p) && { label: 'Done already: bill it, pay later', onClick: () => setBilling(p) },
       live && { label: p.status === 'DRAFT' ? 'Issue and share' : 'Share the PDF', onClick: () => (p.status === 'DRAFT' ? issue.mutate(p.id) : setSharing(p)) },
       p.status === 'ISSUED' && !p.is_expired && !lapsed(p) && { label: 'Revise', onClick: () => setRevising(p.id) },
       live && mayDiscount(user) && { label: 'Lower the price', onClick: () => setPricing(p) },
@@ -286,6 +289,8 @@ function Proformas({ onError, creating, setCreating }) {
         ]} />}
       {accepting && <AcceptSheet p={accepting} busy={accept.isPending} onClose={() => setAccepting(null)}
         onAccept={terms => accept.mutate({ id: accepting.id, agreed_terms: terms })} />}
+      {billing && <BillSheet kind="proforma" id={billing.id} title={`${billing.proforma_number} · ${billing.customer_name || ''}`}
+        onClose={() => setBilling(null)} onDone={r => { refresh(); if (!r.sent) onError(r.detail) }} />}
       {settling && <ExpiredProformaModal proforma={settling} onClose={() => setSettling(null)}
         onRenewed={p => { refresh(); if (p) setSharing(p) }} />}
       {pricing && <DiscountPanel kind="proforma" id={pricing.id} title={`${pricing.proforma_number} · ${pricing.customer_name || ''}`}

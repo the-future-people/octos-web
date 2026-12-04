@@ -7,6 +7,7 @@ import {
 } from '../../api/bm'
 import NewJobModal from './NewJobModal'
 import DiscountPanel from './DiscountPanel'
+import BillSheet from './BillSheet'
 import { useAuth } from '../../context/AuthContext'
 import { mayDiscount } from '../../api/discounts'
 import InvoicesTab from './InvoicesTab'
@@ -82,6 +83,9 @@ function ProformasComputer({ onOpenDetail }) {
   const [pricing, setPricing]       = useState(null)
   // An expired one (21 Nov 2026): was the work done? Record what's owed, or renew.
   const [settling, setSettling]     = useState(null)
+  // Done already, paid later (3 Dec 2026): billed, never sent to the cashier.
+  const [billing, setBilling]       = useState(null)
+  const [said, setSaid]             = useState(null)
   const { user } = useAuth()
   const canDiscount = mayDiscount(user)
 
@@ -223,6 +227,14 @@ function ProformasComputer({ onOpenDetail }) {
         </div>
       </div>
 
+      {said && (
+        <div className={`px-3 py-2 border rounded-lg text-xs flex items-center justify-between
+          ${said.sent ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
+          <span>{said.detail}</span>
+          <button onClick={() => setSaid(null)} className="font-bold ml-3">✕</button>
+        </div>
+      )}
+
       {error && (
         <div className="px-3 py-2 bg-[var(--red-bg)] border border-[var(--red-border)]
           rounded-lg text-xs text-[var(--red-text)] flex items-center justify-between">
@@ -250,11 +262,11 @@ function ProformasComputer({ onOpenDetail }) {
         <div className="bg-[var(--panel)] border border-[var(--border)] rounded-2xl overflow-hidden">
           <div className="hidden sm:grid grid-cols-12 px-4 py-2 border-b border-[var(--border)]
             text-[10px] font-bold text-[var(--text-3)] uppercase tracking-wider">
-            <span className="col-span-4">Proforma</span>
+            <span className="col-span-3">Proforma</span>
             <span className="col-span-2">Customer</span>
             <span className="col-span-2 text-right pr-3">Amount</span>
             <span className="col-span-1">Status</span>
-            <span className="col-span-3 text-right">Actions</span>
+            <span className="col-span-4 text-right">Actions</span>
           </div>
 
           {visible.map(p => {
@@ -265,7 +277,7 @@ function ProformasComputer({ onOpenDetail }) {
               <div key={p.id}
                 className={`grid grid-cols-1 sm:grid-cols-12 gap-2 items-center px-4 py-3
                   border-b border-[var(--border)] last:border-0 ${faded ? 'opacity-60' : ''}`}>
-                <div className="col-span-4 min-w-0 cursor-pointer"
+                <div className="col-span-3 min-w-0 cursor-pointer"
                   onClick={() => onOpenDetail?.(p.id)}>
                   <div className="font-mono text-xs font-bold text-[var(--text)]">
                     {p.proforma_number}
@@ -290,7 +302,7 @@ function ProformasComputer({ onOpenDetail }) {
                     {s.label}
                   </span>
                 </div>
-                <div className="col-span-3 flex justify-end gap-1.5">
+                <div className="col-span-4 flex justify-end gap-1.5 flex-wrap">
                   {canDiscount && (p.status === 'ISSUED' || p.status === 'DRAFT') && !lapsed(p) && (
                     <button onClick={() => setPricing(p)}
                       className="px-2.5 py-1 text-[10px] font-bold border border-[var(--border)]
@@ -312,6 +324,11 @@ function ProformasComputer({ onOpenDetail }) {
                         className="px-2.5 py-1 text-[10px] font-bold border border-[var(--border)]
                           rounded-lg hover:border-[var(--border-dark)] transition-colors">
                         Revise
+                      </button>
+                      <button onClick={() => setBilling(p)} title="The work is done and gone; they pay later"
+                        className="px-2.5 py-1 text-[10px] font-bold border border-[var(--border)]
+                          rounded-lg hover:border-[var(--border-dark)] transition-colors whitespace-nowrap">
+                        Bill it
                       </button>
                       <button onClick={() => { setTerms('70'); setAccepting(p) }} disabled={accepting}
                         className="px-2.5 py-1 text-[10px] font-bold bg-[var(--text)] text-white
@@ -351,6 +368,11 @@ function ProformasComputer({ onOpenDetail }) {
       {settling && (
         <ExpiredProformaModal proforma={settling} onClose={() => setSettling(null)}
           onRenewed={p => { if (p) setSharing(p) }} />
+      )}
+
+      {billing && (
+        <BillSheet kind="proforma" id={billing.id} title={`${billing.proforma_number} · ${billing.customer_name || ''}`}
+          onClose={() => setBilling(null)} onDone={r => setSaid(r)} />
       )}
 
       {pricing && (
@@ -452,11 +474,10 @@ function ProformasComputer({ onOpenDetail }) {
               <div>
                 <div className="text-[10px] font-bold text-[var(--text-3)] uppercase
                   tracking-wider mb-2">What was agreed</div>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
                   {[
                     { value: '70',     label: '70% deposit' },
                     { value: '100',    label: 'Paid in full' },
-                    { value: 'CREDIT', label: 'On credit'   },
                   ].map(opt => (
                     <button key={opt.value} onClick={() => setTerms(opt.value)}
                       className={`py-2 text-xs font-bold rounded-lg border transition-colors
@@ -470,8 +491,13 @@ function ProformasComputer({ onOpenDetail }) {
                 </div>
                 <p className="text-[10px] text-[var(--text-3)] mt-2 leading-relaxed">
                   Recorded on the proforma for reference. The cashier still takes
-                  the payment and applies credit, as always.
+                  the payment.
                 </p>
+                <button type="button" onClick={() => { const p = accepting_; setAccepting(null); setBilling(p) }}
+                  className="mt-3 w-full text-left rounded-xl border border-[var(--border)] px-3 py-2.5 hover:border-[var(--border-dark)]">
+                  <div className="text-xs font-bold text-[var(--text)]">The work is done already, and they pay later?</div>
+                  <div className="text-[11px] text-[var(--text-3)] mt-0.5">Bill it instead: the invoice goes to them, due in 7 days.</div>
+                </button>
               </div>
             </div>
 

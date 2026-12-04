@@ -13,6 +13,8 @@ import { createPortal } from 'react-dom'
 import { getInvoicePdfUrl } from '../../api/bm'
 import { download, printReceipt, useJobFile } from './jobFileQuery'
 import DiscountPanel from './DiscountPanel'
+import BillSheet from './BillSheet'
+import { billable, billWords } from './billing'
 import { useAuth } from '../../context/AuthContext'
 import { mayDiscount } from '../../api/discounts'
 
@@ -75,8 +77,9 @@ export default function JobFilePhone({ jobId, onClose, onOpenChat }) {
   const [tab, setTab] = useState('order')
   const [menu, setMenu] = useState(false)
   const [pricing, setPricing] = useState(false)
+  const [billing, setBilling] = useState(false)
   const { user } = useAuth()
-  const { file, isLoading, error, invoice, note, fail, sendReceipt, makeInvoice, sendInv, remind } = useJobFile(jobId)
+  const { file, isLoading, error, invoice, note, say, fail, sendReceipt, makeInvoice, sendInv, remind } = useJobFile(jobId)
 
   // Full screen: the bottom tab bar steps aside while the job is open.
   useEffect(() => {
@@ -91,7 +94,8 @@ export default function JobFilePhone({ jobId, onClose, onOpenChat }) {
   const promised = f.promised || f.deadline
   const onTime = promised && f.ready_at ? (new Date(f.ready_at) <= new Date(promised) ? 'on time' : 'late') : ''
   const canChat = onOpenChat && owner.conversation_id
-  const canLower = mayDiscount(user) && parseFloat(f.paid || 0) === 0 && parseFloat(f.total || 0) > 0
+  const canLower = mayDiscount(user) && !file?.bill && parseFloat(f.paid || 0) === 0 && parseFloat(f.total || 0) > 0
+  const canBill = billable(file)
   const tabs = [['order', 'Order', file?.items?.filter(i => !i.is_addon).length ?? 0],
                 ['money', 'Money', file?.payments?.length ?? 0],
                 ['history', 'History', file?.history?.length ?? 0]]
@@ -106,7 +110,7 @@ export default function JobFilePhone({ jobId, onClose, onOpenChat }) {
             <Svg d={I.back} size={26} width={2.4} />Jobs
           </button>
           <span className="text-[16px] font-semibold text-[#111] tabular-nums">{file ? `#${file.job_number.split('-').pop()}` : ''}</span>
-          {(canLower || file?.can_remind || canChat) ? (
+          {(canLower || canBill || file?.can_remind || canChat) ? (
             <button type="button" onClick={() => setMenu(true)} aria-label="More actions"
               className="justify-self-end w-9 h-9 mr-1 rounded-full bg-black/[0.05] grid place-items-center text-[#1C1C1E]">
               <Svg d={I.more} size={20} width={2.4} />
@@ -140,6 +144,11 @@ export default function JobFilePhone({ jobId, onClose, onOpenChat }) {
                     <span className="w-[7px] h-[7px] rounded-full" style={{ background: STATE_DOT[s.code] || '#A1A1AA' }} />{s.words}
                   </span>
                 ))}
+                {file.bill && (
+                  <span className="h-[26px] px-2.5 rounded-full bg-white border border-black/[0.06] inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#1C1C1E]">
+                    <span className="w-[7px] h-[7px] rounded-full" style={{ background: file.bill.overdue_days > 0 ? '#DC2626' : '#A1A1AA' }} />{billWords(file.bill)}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -310,6 +319,7 @@ export default function JobFilePhone({ jobId, onClose, onOpenChat }) {
             <div className="rounded-[14px] bg-white/95 backdrop-blur-xl overflow-hidden">
               {[
                 canLower && ['Lower the price', () => setPricing(true)],
+                canBill && ['Bill it: pay later', () => setBilling(true)],
                 file?.can_remind && ['Remind the customer', () => remind.mutate()],
                 canChat && ['Open the chat', () => onOpenChat(owner.conversation_id)],
                 owner.phone && [`Call ${owner.phone}`, () => { window.location.href = `tel:${owner.phone}` }],
@@ -329,6 +339,10 @@ export default function JobFilePhone({ jobId, onClose, onOpenChat }) {
       {pricing && (
         <DiscountPanel kind="job" id={jobId} title={`${file?.job_number || ''} · ${owner.name || ''}`}
           onClose={() => setPricing(false)} />
+      )}
+      {billing && (
+        <BillSheet kind="job" id={jobId} title={`${file?.job_number || ''} · ${owner.name || ''}`}
+          onClose={() => setBilling(false)} onDone={r => say(r.detail, !r.sent)} />
       )}
     </section>,
     document.body,

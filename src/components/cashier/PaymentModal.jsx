@@ -57,6 +57,8 @@ export default function PaymentModal({ job, onClose, mode = 'payment' }) {
   const production = job?.job_type === 'PRODUCTION' || job?.job_type === 'DESIGN'
   // 'balance': the rest of a deposit-paid job, taken at pickup (13 Nov 2026).
   const balanceMode = mode === 'balance'
+  // A billed job (3 Dec 2026) may be paid in parts: they pay what they bring.
+  const billed = balanceMode && !!job?.bill
 
   // Fresh state for every job: the queue mounts one modal per job opened.
   const [deposit, setDeposit] = useState(production ? (job?.deposit_percentage || 70) : 100)
@@ -76,11 +78,16 @@ export default function PaymentModal({ job, onClose, mode = 'payment' }) {
   const [error, setError] = useState('')
   const [receipt, setReceipt] = useState(null)
   const [waStatus, setWaStatus] = useState(null)
+  const [part, setPart] = useState('')
 
   const total = parseFloat(job?.estimated_cost || 0)
   // What the customer is being let off: the bulk price plus any discount.
   const saved = (parseFloat(job?.bulk_saving) || 0) + (parseFloat(job?.discount_amount) || 0)
-  const amountDue = balanceMode ? parseFloat(job?.balance_due || 0) : total * deposit / 100
+  const owed = parseFloat(job?.balance_due || 0)
+  const amountDue = billed && part !== '' ? Math.max(0, parseFloat(part) || 0)
+    : balanceMode ? owed : total * deposit / 100
+  const partWrong = billed && part !== '' && (amountDue <= 0 || amountDue > owed)
+  const leftAfter = Math.max(0, owed - amountDue)
   const given = parseFloat(cash || 0)
   const change = method === 'CASH' ? Math.max(0, given - amountDue) : 0
   const short = method === 'CASH' && cash !== '' && given < amountDue
@@ -111,6 +118,7 @@ export default function PaymentModal({ job, onClose, mode = 'payment' }) {
   })
 
   const ready = (() => {
+    if (partWrong) return false
     if (method === 'CASH') return cash !== '' && !short
     if (method === 'MOMO') return /^\d{11}$/.test(momoRef)
     if (method === 'POS') return posCode.trim().length > 0
@@ -127,6 +135,7 @@ export default function PaymentModal({ job, onClose, mode = 'payment' }) {
     setError('')
     const body = {
       ...(balanceMode ? {} : { deposit_percentage: deposit }),
+      ...(billed ? { amount: amountDue.toFixed(2) } : {}),
       payment_method: method,
       company_name: company || undefined,
       customer_phone: phone || undefined,
@@ -154,6 +163,7 @@ export default function PaymentModal({ job, onClose, mode = 'payment' }) {
   if (receipt) return <ReceiptModal result={receipt} onClose={onClose} waStatus={waStatus} />
 
   const confirmText = (() => {
+    if (partWrong) return amountDue > owed ? `They owe ${fmt(owed)}: take that or less` : 'Enter how much they are paying'
     if (method === 'CASH' && cash === '') return 'Enter the cash received'
     if (method === 'CASH' && short) return `${fmt(amountDue - given)} short of the amount`
     let t = `Confirm ${fmt(amountDue)} ${WORD[method]}`
@@ -178,7 +188,7 @@ export default function PaymentModal({ job, onClose, mode = 'payment' }) {
                 </span>
               )}
               <span className={`text-[11px] font-extrabold px-2 py-0.5 rounded-md ${production ? 'bg-amber-50 text-amber-800' : 'bg-indigo-50 text-indigo-800'}`}>
-                {balanceMode ? 'BALANCE AT PICKUP' : production ? 'PRODUCTION' : 'COUNTER SALE'}
+                {billed ? 'BILLED · PAYING LATER' : balanceMode ? 'BALANCE AT PICKUP' : production ? 'PRODUCTION' : 'COUNTER SALE'}
               </span>
             </div>
             <div className="text-[13px] text-[var(--text-3)] mt-1">
@@ -230,7 +240,11 @@ export default function PaymentModal({ job, onClose, mode = 'payment' }) {
             <div className="flex items-center justify-between gap-3 px-4 py-3 bg-[var(--bg)]">
               <div>
                 <div className="text-[11.5px] font-extrabold tracking-wider text-[var(--text-2)]">TO COLLECT</div>
-                {balanceMode
+                {billed
+                  ? <div className="text-xs text-[var(--text-3)]">
+                      {job.bill.invoice_number} · {parseFloat(job.amount_paid || 0) > 0 ? `${fmt(job.amount_paid)} paid of ${fmt(total)} · ` : ''}{fmt(owed)} owed
+                    </div>
+                  : balanceMode
                   ? <div className="text-xs text-[var(--text-3)]">{parseFloat(job.amount_paid || 0) > 0
                       ? `${fmt(job.amount_paid)} deposit paid of ${fmt(total)} · this settles it`
                       : `Delivered, not paid · this settles ${job.job_number}`}</div>
@@ -254,6 +268,25 @@ export default function PaymentModal({ job, onClose, mode = 'payment' }) {
               </div>
             </div>
           </div>
+
+          {billed && (
+            <div>
+              <label htmlFor="part-in" className={label}>PAYING NOW</label>
+              <div className="flex items-center gap-3">
+                <input id="part-in" type="number" min="0" step="0.01" inputMode="decimal" value={part}
+                       onChange={e => setPart(e.target.value)} placeholder={owed.toFixed(2)}
+                       className="w-40 h-12 px-3 rounded-xl border border-black/15 font-mono text-[16px] font-bold focus:outline-none focus:border-[var(--text)]" />
+                <div className="text-[13px] text-[var(--text-2)]">
+                  {partWrong
+                    ? <span className="font-bold text-red-700">{amountDue > owed ? `More than the ${fmt(owed)} they owe` : 'Enter an amount'}</span>
+                    : leftAfter > 0
+                      ? <>Left to pay after this: <b className="font-mono text-amber-700">{fmt(leftAfter)}</b></>
+                      : <span className="font-bold text-emerald-700">This settles the bill</span>}
+                </div>
+              </div>
+              <p className="text-xs text-[var(--text-3)] mt-1.5">Leave it empty to take the whole {fmt(owed)}.</p>
+            </div>
+          )}
 
           <div>
             <div className={label}>PAID BY</div>

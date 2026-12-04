@@ -9,6 +9,8 @@ import { createPortal } from 'react-dom'
 import { getInvoicePdfUrl } from '../../api/bm'
 import { download, printReceipt, useJobFile } from './jobFileQuery'
 import DiscountPanel from './DiscountPanel'
+import BillSheet from './BillSheet'
+import { billable, billWords } from './billing'
 import { useAuth } from '../../context/AuthContext'
 import { mayDiscount } from '../../api/discounts'
 
@@ -30,6 +32,7 @@ const I = {
   bell: <><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></>,
   coins: <><circle cx="8" cy="8" r="6" /><path d="M18.09 10.37A6 6 0 1 1 10.34 18" /><path d="M7 6h1v4" /></>,
   check: <path d="M20 6 9 17l-5-5" />,
+  clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
 }
 const TONE = {
   money: 'bg-amber-50 text-amber-700', work: 'bg-violet-50 text-violet-700', done: 'bg-sky-50 text-sky-700',
@@ -68,8 +71,10 @@ export default function JobFile({ jobId, onClose, onOpenChat }) {
   const [tab, setTab] = useState('order')
   // Lowering the price before any payment (17 Nov 2026).
   const [pricing, setPricing] = useState(false)
+  // Bill it: pay later (3 Dec 2026).
+  const [billing, setBilling] = useState(false)
   const { user } = useAuth()
-  const { file, isLoading, error, invoice, note, fail, sendReceipt, makeInvoice, sendInv, remind } = useJobFile(jobId)
+  const { file, isLoading, error, invoice, note, say, fail, sendReceipt, makeInvoice, sendInv, remind } = useJobFile(jobId)
 
   if (!jobId) return null
   const latest = file?.payments?.[file.payments.length - 1]
@@ -100,6 +105,9 @@ export default function JobFile({ jobId, onClose, onOpenChat }) {
                 {Object.values(file.states).filter(s => s.code).map(s => (
                   <span key={s.code} className={`text-[11px] font-extrabold px-2 py-0.5 rounded-md ${STATE_TONE[s.code] || 'bg-zinc-100 text-zinc-700'}`}>{s.words}</span>
                 ))}
+                {file.bill && (
+                  <span className={`text-[11px] font-extrabold px-2 py-0.5 rounded-md ${file.bill.overdue_days > 0 ? 'bg-red-50 text-red-800' : 'bg-zinc-100 text-zinc-700'}`}>{billWords(file.bill)}</span>
+                )}
               </div>
             )}
           </div>
@@ -128,7 +136,7 @@ export default function JobFile({ jobId, onClose, onOpenChat }) {
                 <Fact label="PAID" value={fmt(f.paid)} sub={parseFloat(f.balance) > 0 ? `${fmt(f.balance)} still owed` : [...new Set((file.payments || []).map(p => p.method_label))].join(' · ')} />
                 <Fact label="PROMISED" value={promised ? when(promised) : '—'} sub={f.ready_at ? `ready ${when(f.ready_at)}${onTime ? `, ${onTime}` : ''}` : ''} />
               </div>
-              {mayDiscount(user) && parseFloat(f.paid || 0) === 0 && parseFloat(f.total || 0) > 0 && (
+              {mayDiscount(user) && !file.bill && parseFloat(f.paid || 0) === 0 && parseFloat(f.total || 0) > 0 && (
                 <div className="flex justify-end">
                   <Button onClick={() => setPricing(true)}>Lower the price</Button>
                 </div>
@@ -244,11 +252,16 @@ export default function JobFile({ jobId, onClose, onOpenChat }) {
         <div className="bg-[var(--panel)] border-t border-[var(--border)] px-5 py-3 flex flex-wrap items-center gap-2">
           {onOpenChat && owner.conversation_id && <Button icon="chat" onClick={() => onOpenChat(owner.conversation_id)}>Open the chat</Button>}
           {file?.can_remind && <Button icon="bell" disabled={remind.isPending} onClick={() => remind.mutate()}>Remind the customer</Button>}
+          {billable(file) && <Button icon="clock" onClick={() => setBilling(true)}>Bill it: pay later</Button>}
           {note.text && <span className={`text-[12.5px] font-semibold ${note.bad ? 'text-red-600' : 'text-emerald-700'}`}>{note.text}</span>}
         </div>
         {pricing && (
           <DiscountPanel kind="job" id={jobId} title={`${file?.job_number || ''} · ${owner.name || ''}`}
             onClose={() => setPricing(false)} />
+        )}
+        {billing && (
+          <BillSheet kind="job" id={jobId} title={`${file?.job_number || ''} · ${owner.name || ''}`}
+            onClose={() => setBilling(false)} onDone={r => say(r.detail, !r.sent)} />
         )}
       </section>
     </div>,
