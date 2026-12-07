@@ -56,7 +56,7 @@ export default function useBranchSocket() {
         try {
           const msg = JSON.parse(event.data)
           if (msg.type !== 'invalidate' || !Array.isArray(msg.events)) return
-          dispatchInvalidations(msg.events, queryClient)
+          batch(msg.events, queryClient)
         } catch {
           // Malformed message — ignore
         }
@@ -88,10 +88,41 @@ export default function useBranchSocket() {
   }, [user])
 }
 
+// ── Batching (7 Dec 2026) ─────────────────────────────────────────────────────
+// A burst of announcements (a message, then its chat, then its file; a job and
+// its payment) made every open screen reload the same things several times
+// within a second. What arrives inside BATCH_MS is reloaded once.
+const BATCH_MS = 600
+let pending = []
+let timer = null
+
+function batch(events, queryClient) {
+  pending.push(events)
+  if (timer) return
+  timer = setTimeout(() => {
+    const groups = pending
+    pending = []
+    timer = null
+    // The chats changed: one reload of the list for all of them, and each chat once.
+    const isChat = e => e === 'conversations' || (typeof e === 'string' && e.startsWith('conversation:'))
+    const chats = new Set(groups.flat().filter(isChat))
+    if (chats.size) dispatchInvalidations([...chats], queryClient)
+    // Everything else: each distinct announcement once.
+    const seen = new Set()
+    groups.forEach(group => {
+      const rest = group.filter(e => !isChat(e))
+      const key = [...rest].sort().join('|')
+      if (!rest.length || seen.has(key)) return
+      seen.add(key)
+      dispatchInvalidations(rest, queryClient)
+    })
+  }, BATCH_MS)
+}
+
 // ── Dispatch invalidations based on event list from server ────────────────────
 
 function dispatchInvalidations(events, queryClient) {
-  // Use sets for O(1) lookup
+  // Use sets for O(1) lookup (of what arrived, chats included)
   const set = new Set(events)
 
   // The inbox, live (9 Nov 2026): a chat changed, so the list and that chat refresh now.
@@ -102,6 +133,10 @@ function dispatchInvalidations(events, queryClient) {
   events
     .filter(e => typeof e === 'string' && e.startsWith('conversation:'))
     .forEach(e => queryClient.invalidateQueries({ queryKey: ['conversation', Number(e.split(':')[1])] }))
+  // Chats only: done. They used to fall through to the catch-all below and
+  // reload the chat list a second time (7 Dec 2026).
+  events = events.filter(e => e !== 'conversations' && !(typeof e === 'string' && e.startsWith('conversation:')))
+  if (!events.length) return
 
   // Map server event names to invalidation functions
   if (set.has('paymentQueue') && set.has('cashierSummary')) {
