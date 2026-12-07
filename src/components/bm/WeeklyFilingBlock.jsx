@@ -40,6 +40,15 @@ const span = (from, to) => {
     : `${a.getDate()} ${a.toLocaleDateString('en-GH', { month: 'long' })} – ${b.getDate()} ${month}`
 }
 
+// A week across a month end is filed in two parts (7 Dec 2026): say which.
+const which = (from, to) => {
+  const a = new Date(from)
+  const b = new Date(to)
+  if (a.getDay() === 1 && b.getDay() === 6) return `Monday to Saturday, ${span(from, to)}.`
+  const days = from === to ? longDay(from) : span(from, to)
+  return `${days}: the part of the week in ${a.toLocaleDateString('en-GH', { month: 'long' })}.`
+}
+
 export default function WeeklyFilingBlock({ onGoToDaySheet }) {
   const queryClient = useQueryClient()
   const phone = usePhone()
@@ -113,7 +122,7 @@ export default function WeeklyFilingBlock({ onGoToDaySheet }) {
             Last week needs filing
           </div>
           <div className={`${phone ? 'text-[15.5px]' : 'text-[13px]'} text-[var(--text-2)] leading-relaxed mt-1.5`}>
-            Monday to Saturday, {span(week.date_from, week.date_to)}.
+            {which(week.date_from, week.date_to)}
             {!blocked && ' Finance cannot review the month until every week in it is filed.'}
           </div>
         </div>
