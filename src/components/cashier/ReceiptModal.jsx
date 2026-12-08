@@ -28,11 +28,17 @@ function readyLabel(iso) {
 export default function ReceiptModal({ result, onClose, waStatus = null }) {
   // WhatsApp receipt (12 Nov 2026): the endpoint existed, the button waited.
   const [wa, setWa] = useState({ state: 'idle', note: '' })   // idle | sending | sent | failed
+  // A walk-in's receipt had no number and nowhere to give one (8 Dec 2026):
+  // the cashier types it here, and a customer we know is named on it.
+  const noNumber = result?.receipt_id && !result?.receipt_phone
+  const [phone, setPhone] = useState('')
   const sendWhatsApp = async receiptId => {
     if (!receiptId || wa.state === 'sending') return
+    if (noNumber && !phone.trim()) { setWa({ state: 'failed', note: 'Type their number first.' }); return }
     setWa({ state: 'sending', note: '' })
     try {
-      const { data } = await client.post(`/api/v1/finance/receipts/${receiptId}/send-whatsapp/`)
+      const { data } = await client.post(`/api/v1/finance/receipts/${receiptId}/send-whatsapp/`,
+                                         noNumber ? { phone: phone.trim() } : {})
       setWa({ state: 'sent', note: data?.detail || 'Sent on WhatsApp.' })
     } catch (err) {
       // The server says why (no number, the 24-hour window closed...).
@@ -118,6 +124,16 @@ export default function ReceiptModal({ result, onClose, waStatus = null }) {
 
         {/* Actions */}
         <div className="px-6 pb-6 space-y-2">
+          {noNumber && shown.state !== 'sent' && (
+            <div>
+              <label htmlFor="rcpt-phone-after" className="block text-[11px] font-bold tracking-wider text-[var(--text-3)] uppercase mb-1">
+                Their number, for the WhatsApp receipt
+              </label>
+              <input id="rcpt-phone-after" type="tel" inputMode="tel" maxLength={17} autoComplete="off" value={phone}
+                     onChange={e => setPhone(e.target.value.replace(/[^\d+ ]/g, ''))} placeholder="0244123456"
+                     className="w-full h-11 px-3 bg-white border border-black/20 rounded-xl font-mono text-[16px] outline-none focus:border-black" />
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"

@@ -10,7 +10,7 @@
 // choice to put the change in the wallet are gone, to see how the counter
 // does without them. Change is always given as cash.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createPortal } from 'react-dom'
 import client from '../../api/client'
@@ -22,6 +22,15 @@ const fmt = amount => `GHS ${parseFloat(amount || 0).toLocaleString('en-GH', { m
 const clock = iso => (iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '')
 // The receipt phone as the old field took it: 10 local digits (0XXXXXXXXX).
 const localPhone = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 9 ? '0' + d.slice(-9) : d }
+// Typed however it comes (024 412 3456, +233 24 412 3456, 233244123456):
+// the box no longer cuts it at 10 characters (8 Dec 2026). '' while unfinished.
+const typedPhone = raw => {
+  const d = String(raw || '').replace(/\D/g, '')
+  if (d.length === 10 && d.startsWith('0')) return d
+  if (d.length === 12 && d.startsWith('233')) return '0' + d.slice(3)
+  if (d.length === 9 && !d.startsWith('0')) return '0' + d
+  return ''
+}
 
 const Icon = ({ d, size = 20, width = 1.75 }) => (
   <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -72,6 +81,25 @@ export default function PaymentModal({ job, onClose, mode = 'payment' }) {
   const [splitMethod2, setSplitMethod2] = useState('CASH')
   const [phone, setPhone] = useState(localPhone(job?.contact_phone))
   const [sendWa, setSendWa] = useState(!!job?.from_chat)
+  const [waTouched, setWaTouched] = useState(false)
+  // Who a number typed for a walk-in belongs to, if we know them (8 Dec 2026).
+  const [lookup, setLookup] = useState({ phone: '', name: '', none: false })
+  const walkIn = !job?.contact_phone
+  const receiptPhone = typedPhone(phone)
+  const phoneWrong = phone !== '' && !receiptPhone && String(phone).replace(/\D/g, '').length >= 10
+  const known = walkIn && receiptPhone && lookup.phone === receiptPhone ? lookup : null
+  useEffect(() => {
+    if (!walkIn || !receiptPhone) return undefined
+    let live = true
+    const t = setTimeout(() => {
+      client.get('/api/v1/customers/lookup/', { params: { phone: receiptPhone } })
+        .then(r => live && setLookup({ phone: receiptPhone, name: r.data?.display_name || r.data?.full_name || '', none: false }))
+        .catch(() => live && setLookup({ phone: receiptPhone, name: '', none: true }))
+    }, 350)
+    return () => { live = false; clearTimeout(t) }
+  }, [walkIn, receiptPhone])
+  // A number typed for a walk-in means "send it there", unless they said no.
+  const waOn = waTouched ? sendWa : (sendWa || (walkIn && !!receiptPhone))
   const [extras, setExtras] = useState(false)
   const [company, setCompany] = useState('')
   const [notes, setNotes] = useState('')
@@ -138,10 +166,10 @@ export default function PaymentModal({ job, onClose, mode = 'payment' }) {
       ...(billed ? { amount: amountDue.toFixed(2) } : {}),
       payment_method: method,
       company_name: company || undefined,
-      customer_phone: phone || undefined,
+      customer_phone: receiptPhone || undefined,
       // The server sends it with the payment, in the background (17 Nov 2026):
       // it goes even if this screen is closed before the answer comes back.
-      send_whatsapp: sendWa,
+      send_whatsapp: waOn,
       notes: notes || undefined,
     }
     if (method === 'CASH') {
@@ -168,7 +196,7 @@ export default function PaymentModal({ job, onClose, mode = 'payment' }) {
     if (method === 'CASH' && short) return `${fmt(amountDue - given)} short of the amount`
     let t = `Confirm ${fmt(amountDue)} ${WORD[method]}`
     if (method === 'CASH' && change > 0) t += ` · give ${fmt(change)} change`
-    if (sendWa) t += ' · WhatsApp receipt'
+    if (waOn) t += ' · WhatsApp receipt'
     return t
   })()
 
@@ -389,19 +417,23 @@ export default function PaymentModal({ job, onClose, mode = 'payment' }) {
           <div>
             <div className={label}>RECEIPT</div>
             <div className="flex gap-2 flex-wrap items-center">
-              <button type="button" onClick={() => setSendWa(v => !v)} aria-pressed={sendWa}
-                      className={`inline-flex items-center gap-2 h-10 px-3.5 rounded-xl text-[13px] font-bold border ${on(sendWa)}`}>
+              <button type="button" onClick={() => { setWaTouched(true); setSendWa(!waOn) }} aria-pressed={waOn}
+                      className={`inline-flex items-center gap-2 h-10 px-3.5 rounded-xl text-[13px] font-bold border ${on(waOn)}`}>
                 <Icon d={ICON.chat} size={17} />Send on WhatsApp
               </button>
               <div className="flex-1 min-w-[180px]">
                 <label htmlFor="rcpt-phone" className="sr-only">Receipt phone</label>
-                <input id="rcpt-phone" type="tel" value={phone} maxLength={10} inputMode="numeric"
-                       onChange={e => setPhone(e.target.value.replace(/\D/g, ''))} placeholder="0244123456"
-                       className="w-full h-10 px-3 bg-white border border-black/20 rounded-xl font-mono text-[13px] outline-none focus:border-black" />
+                <input id="rcpt-phone" type="tel" value={phone} maxLength={17} inputMode="tel" autoComplete="off"
+                       onChange={e => setPhone(e.target.value.replace(/[^\d+ ]/g, ''))}
+                       onBlur={() => receiptPhone && setPhone(receiptPhone)} placeholder="0244123456"
+                       className={`w-full h-10 px-3 bg-white border rounded-xl font-mono text-[16px] outline-none focus:border-black ${phoneWrong ? 'border-red-400' : 'border-black/20'}`} />
               </div>
             </div>
             <div className="text-xs text-[var(--text-3)] mt-1.5">
               {job.contact_phone ? (job.from_chat ? 'Number from their WhatsApp chat. ' : 'Number from their customer record. ') : ''}
+              {walkIn && phoneWrong && <span className="font-semibold text-red-700">Check the number: 10 digits, starting with 0. </span>}
+              {known?.name && <span className="font-semibold text-emerald-700">{known.name}: the receipt goes in their name. </span>}
+              {known?.none && <span>A new number: the receipt goes to it as a walk-in. </span>}
               Print it on the next screen.{' '}
               {!extras && <button type="button" onClick={() => setExtras(true)} className="font-semibold text-[var(--text-2)] underline">Add a company name or note</button>}
             </div>
