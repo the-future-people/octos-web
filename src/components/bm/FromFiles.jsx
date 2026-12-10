@@ -114,18 +114,26 @@ export default function FromFiles({ rows, setRows, services, quoted, quoting, ph
     if (entries.length) add((await Promise.all(entries.map(filesIn))).flat())
     else add([...(e.dataTransfer.files || [])])
   }
-  const applyAll = () => setRows(rs => rs.map(r => ({ ...r, copies: forAll.copies, bw: bwAll, colour: colourAll })))
+  // A choice for all files changes every file as it is made (10 Dec 2026:
+  // choosing and then pressing Apply looked as if nothing happened).
+  const setAll = change => {
+    setForAll(f => ({ ...f, ...change }))
+    setRows(rs => rs.map(r => ({ ...r, ...change })))
+  }
   const remove = key => setRows(rs => rs.filter(r => r.key !== key))
 
-  const nameOf = id => list.find(s => s.id === id)?.name || 'Choose…'
+  // A service's name with its version, so one product's versions can be told apart.
+  const serviceName = s => (s.variant_label && !s.name.toLowerCase().includes(s.variant_label.toLowerCase())
+    ? `${s.name} · ${s.variant_label}` : s.name)
+  const nameOf = id => { const s = list.find(x => x.id === id); return s ? serviceName(s) : 'Choose paper' }
   const serviceSelect = (value, colour, onChange, label) => (
     <select value={value ?? ''} aria-label={label} onChange={e => onChange(e.target.value ? Number(e.target.value) : null)}
             className={`${FIELD} ${phone ? 'text-[16px] h-11' : ''} max-w-[220px]`}>
       <option value="">Choose…</option>
-      {list.filter(s => isColourService(s) === colour).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+      {list.filter(s => isColourService(s) === colour).map(s => <option key={s.id} value={s.id}>{serviceName(s)}</option>)}
       {list.filter(s => isColourService(s) !== colour).length > 0 && (
         <optgroup label={colour ? 'Black and white' : 'Colour'}>
-          {list.filter(s => isColourService(s) !== colour).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          {list.filter(s => isColourService(s) !== colour).map(s => <option key={s.id} value={s.id}>{serviceName(s)}</option>)}
         </optgroup>
       )}
     </select>
@@ -182,9 +190,12 @@ export default function FromFiles({ rows, setRows, services, quoted, quoting, ph
       <button type="button" onClick={() => setOpen(null)} className="h-9 px-3 text-[13px] font-semibold rounded-xl border border-black/15 bg-white">Done</button>
     </div>
   )
+  // What this file prints on, by name: the paper of the pages it has.
   const setupWords = r => {
-    const same = r.bw === bwAll && r.colour === colourAll
-    return same ? 'Usual paper' : [r.bw !== bwAll && nameOf(r.bw), r.colour !== colourAll && nameOf(r.colour)].filter(Boolean).join(' · ')
+    const q = r.token ? quoted[r.token] : null
+    const hasColour = r.mode === 'colour' || (r.mode === 'found' && (q ? q.colour > 0 : (r.colourFound || []).length > 0))
+    const hasBw = r.mode === 'bw' || (r.mode === 'found' && (q ? q.bw > 0 : (r.colourFound || []).length < (r.pagesFound || 1)))
+    return [hasBw && nameOf(r.bw), hasColour && nameOf(r.colour)].filter(Boolean).join(' + ') || nameOf(r.bw)
   }
 
   const totals = rows.reduce((t, r) => {
@@ -224,16 +235,14 @@ export default function FromFiles({ rows, setRows, services, quoted, quoting, ph
       {rows.length > 0 && (
         <div className="flex flex-wrap items-end gap-2.5 px-3 py-2.5 rounded-2xl bg-black/[0.035]">
           <div className="text-[12px] font-semibold self-center mr-1">For all files</div>
-          <label className={LABEL}>Black and white on{serviceSelect(bwAll, false, v => setForAll(f => ({ ...f, bw: v })), 'Black and white for all files')}</label>
-          <label className={LABEL}>Colour on{serviceSelect(colourAll, true, v => setForAll(f => ({ ...f, colour: v })), 'Colour for all files')}</label>
+          <label className={LABEL}>Black and white on{serviceSelect(bwAll, false, v => setAll({ bw: v }), 'Black and white for all files')}</label>
+          <label className={LABEL}>Colour on{serviceSelect(colourAll, true, v => setAll({ colour: v }), 'Colour for all files')}</label>
           <label className={LABEL}>Copies
             <input type="number" inputMode="numeric" min={1} value={forAll.copies}
-                   onChange={e => setForAll(f => ({ ...f, copies: Math.max(1, parseInt(e.target.value) || 1) }))}
+                   onChange={e => setAll({ copies: Math.max(1, parseInt(e.target.value) || 1) })}
                    className={`${FIELD} w-16 ${phone ? 'text-[16px] h-11' : ''}`} />
           </label>
-          <button type="button" onClick={applyAll}
-                  className="h-9 px-3.5 text-[13px] font-semibold rounded-xl bg-zinc-900 text-white">Apply to all</button>
-          <div className="text-[11px] text-[var(--text-2)] self-center ml-auto">Then change any row</div>
+          <div className="text-[11px] text-[var(--text-2)] self-center ml-auto max-w-[180px]">Changes every file at once. Then change any one file below.</div>
         </div>
       )}
 
