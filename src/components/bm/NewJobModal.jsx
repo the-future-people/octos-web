@@ -18,11 +18,13 @@ import { createPortal } from 'react-dom'
 import usePhone from '../../hooks/usePhone'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { getServices, calculatePrice, createJob, getCustomers, getPromise, createProforma, issueProforma,
-  getProformaDetail, reviseProforma } from '../../api/bm'
+  getProformaDetail, reviseProforma, getProformaPdf } from '../../api/bm'
 import { invalidateAfterJobCreated } from '../../api/invalidations'
 import { useAuth } from '../../context/AuthContext'
 import JobSuccessOverlay from '../shared/JobSuccessOverlay'
 import CounterArtwork from '../shared/CounterArtwork'
+import FromFiles from './FromFiles'
+import { saveFile } from '../../api/saveFile'
 import NewCustomerModal from './NewCustomerModal'
 import client from '../../api/client'
 import { markHere, money } from '../../api/desk'
@@ -194,7 +196,12 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
 
   const [jobType,       setJobType]       = useState('INSTANT')
   const [search,        setSearch]        = useState('')
-  const [cart,          setCart]          = useState([])
+  // What was added one by one; files from a dropped folder join it below.
+  const [ownCart,       setCart]          = useState([])
+  // A folder of files (10 Dec 2026): one row a file, counted by the server.
+  const [fileRows,      setFileRows]      = useState([])
+  const [filesOpen,     setFilesOpen]     = useState(false)
+  const [madeInvoice,   setMadeInvoice]   = useState(null)
   const [customer,      setCustomer]      = useState(null)
   // For an organisation the person is linked to: its job, with them as who
   // ordered it. null means for the person themself.
@@ -237,6 +244,67 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
     queryFn:  () => getServices().then(r => r.data),
     staleTime: 60_000,
   })
+
+  // ── Files from a dropped folder: priced together by the server, as the
+  // job will price them; each file's black-and-white and colour pages are
+  // a line each, its pages from Octos's count (10 Dec 2026).
+  const fileAsk = fileRows.filter(r => r.state === 'ready' && r.token).map(r => ({
+    token: r.token, mode: r.mode, copies: r.copies, bw_service: r.bw, colour_service: r.colour,
+    ...(r.ask ? { pages: r.pages } : {}),
+  }))
+  const fileAskKey = JSON.stringify(fileAsk)
+  const [fileKeyDebounced, setFileKeyDebounced] = useState(fileAskKey)
+  useEffect(() => { const t = setTimeout(() => setFileKeyDebounced(fileAskKey), 400); return () => clearTimeout(t) }, [fileAskKey])
+  const { data: fileQuote, isFetching: fileQuoting, error: fileQuoteError } = useQuery({
+    queryKey: ['fileQuote', fileKeyDebounced],
+    queryFn: () => {
+      const ask = JSON.parse(fileKeyDebounced)
+      return client.post('/api/v1/jobs/files/quote/', { rows: ask }).then(r => ({ ...r.data, ask, key: fileKeyDebounced }))
+    },
+    enabled: fileKeyDebounced !== '[]',
+    staleTime: 60_000,
+    retry: false,
+    placeholderData: previous => previous,
+  })
+  const fileQuoted = useMemo(() => {
+    const by = {}
+    if (fileQuote && fileKeyDebounced !== '[]') fileQuote.ask.forEach((a, i) => { by[a.token] = fileQuote.rows[i] })
+    return by
+  }, [fileQuote, fileKeyDebounced])
+  const fileItems = useMemo(() => {
+    if (!fileQuote || fileKeyDebounced === '[]') return []
+    const byId = Object.fromEntries(servicesRaw.map(sv => [sv.id, sv]))
+    const names = Object.fromEntries(fileRows.map(r => [r.token, r.name]))
+    return fileQuote.ask.flatMap((a, i) => {
+      const q = fileQuote.rows[i]
+      if (!q || q.error || !(a.token in names)) return []
+      return ['bw', 'colour'].filter(part => q[part] > 0 && byId[a[`${part}_service`]]).map(part => ({
+        _id: `file-${a.token.slice(-12)}-${part}`, group: 'files', fileName: names[a.token],
+        service: byId[a[`${part}_service`]], quantity: a.copies, pages: q[part], specifications: {},
+        _price: q[`${part}_total`], bulk: { token: a.token, part, mode: a.mode, ...(a.pages ? { pages: a.pages } : {}) },
+      }))
+    })
+  }, [fileQuote, fileKeyDebounced, fileRows, servicesRaw])
+  // Why the files can't go yet, said where the button is.
+  const filesProblem = (() => {
+    if (!fileRows.length) return ''
+    const counting = fileRows.filter(r => r.state === 'counting').length
+    if (counting) return `Still counting ${counting} file${counting === 1 ? '' : 's'}.`
+    const failed = fileRows.find(r => r.state === 'failed')
+    if (failed) return `${failed.name} couldn’t be counted. Remove it, or add it as its own item.`
+    const unsaid = fileRows.find(r => r.ask && !parseInt(r.pages))
+    if (unsaid) return `Type how many pages ${unsaid.name} prints to.`
+    if (fileQuoteError) return fileQuoteError.response?.data?.detail || 'The files couldn’t be priced. Try again.'
+    if (fileQuoting || fileKeyDebounced !== fileAskKey || fileQuote?.key !== fileAskKey) return 'Pricing the files…'
+    const wrong = fileRows.find(r => fileQuoted[r.token]?.error)
+    if (wrong) return fileQuoted[wrong.token].error
+    return ''
+  })()
+  const cart = useMemo(() => [...ownCart, ...fileItems], [ownCart, fileItems])
+  const clearCart = () => { setCart([]); setFileRows([]); setFilesOpen(false) }
+  const openFiles = () => { setSelected(null); setSelArtwork(null); setFilesOpen(true) }
+  const fileTotals = fileItems.reduce((t, i) => ({ ...t, [i.bulk.part]: t[i.bulk.part] + i.pages * i.quantity,
+    [`${i.bulk.part}Amount`]: t[`${i.bulk.part}Amount`] + parseFloat(i._price || 0) }), { bw: 0, colour: 0, bwAmount: 0, colourAmount: 0 })
 
   const branchId = typeof user?.branch === 'object' ? user?.branch?.id : user?.branch
   const branchName = typeof user?.branch === 'object' ? user?.branch?.name : ''
@@ -406,6 +474,7 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
   }, [fromChat?.conversationId])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectService = service => {
+    setFilesOpen(false)
     setSelected(service)
     // Never below the form's own minimum (flyers: 10), which the price refuses.
     const least = parseInt((service.spec_template || []).find(f => f.key === 'quantity')?.min) || 1
@@ -492,6 +561,8 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
         _id: `rev-${i}`, service, quantity: li.quantity, pages: li.pages || 1,
         ring_size: li.ring_size || null, output_mode: li.output_mode || null,
         specifications, addons, addonsPriced: li.addons || [], _price: li.total, _quoting: true,
+        // A file from a dropped folder, held with the proforma: it stays with the line.
+        held_file: li.held_file || null,
       })
     })
     setWithdrawn(gone)
@@ -559,6 +630,7 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
 
   const removeFromCart = id => setCart(c => c.filter(i => i._id !== id))
   const cartTotal = cart.reduce((s, i) => s + parseFloat(i._price || 0), 0)
+  const cartCount = ownCart.length + (fileRows.length ? 1 : 0)
 
   // A proforma: saved, then issued (the 14 days start now), then shared.
   const { mutate: saveProforma, isPending: savingProforma } = useMutation({
@@ -573,6 +645,8 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
     },
     onSuccess: p => {
       queryClient.invalidateQueries({ queryKey: ['proformas'] })
+      // Made from New Job ("Make an invoice"): said here, with its PDF.
+      if (!proforma) { setMadeInvoice(p); return }
       onSuccess?.(p)
       onClose()
     },
@@ -697,11 +771,25 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
     ...(item.output_mode ? { output_mode: item.output_mode } : {}),
     ...(item.specifications && Object.keys(item.specifications).length ? { specifications: item.specifications } : {}),
     ...(item.addons?.length ? { addons: item.addons } : {}),
+    ...(item.bulk ? { bulk: item.bulk } : {}),
+    ...(item.held_file ? { held_file: item.held_file } : {}),
   })
+
+  // The proforma for this cart: Save and share, or, from New Job, "Make an invoice".
+  const invoiceIt = () => {
+    if (!customer) { setError('Choose a registered customer first. Invoices go to registered customers only.'); return }
+    saveProforma({
+      // For an organisation: its proforma, addressed to the person who asked.
+      customer: orderFor ? orderFor.organisation : customer.id,
+      ...(orderFor ? { contact_person: nameOf(customer), contact_phone: customer.phone || '' } : {}),
+      line_items: cart.map(lineOf),
+    })
+  }
 
   const handleSubmit = () => {
     if (isPending) return
     setError('')
+    if (filesProblem) { setError(filesProblem); return }
     if (cart.length === 0) { setError('Add at least one item.'); return }
     if (revise) {
       if (withdrawn.length) { setError('Something on it is no longer offered. Raise a new proforma at current prices.'); return }
@@ -711,12 +799,7 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
     }
     if (proforma) {
       if (!customer) { setError('Choose a registered customer first. Proformas go to registered customers only.'); return }
-      saveProforma({
-        // For an organisation: its proforma, addressed to the person who asked.
-        customer: orderFor ? orderFor.organisation : customer.id,
-        ...(orderFor ? { contact_person: nameOf(customer), contact_phone: customer.phone || '' } : {}),
-        line_items: cart.map(lineOf),
-      })
+      invoiceIt()
       return
     }
     if (late && !lateReason.trim()) { setError('Say why this job is being recorded after closing.'); return }
@@ -789,7 +872,7 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
     <div role="tablist" aria-label="Kind of job" className="flex gap-0.5 p-[3px] rounded-xl bg-black/[0.05]">
       {TYPES.map(([v, label, icon]) => (
         <button key={v} type="button" role="tab" aria-selected={jobType === v}
-                onClick={() => { setJobType(v); if (!proforma) setCart([]); setSelected(null); setSelArtwork(null) }}
+                onClick={() => { setJobType(v); if (!proforma) clearCart(); setSelected(null); setSelArtwork(null) }}
                 className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-[9px] text-[13px] transition-colors
                             ${jobType === v ? 'bg-zinc-900 text-white font-semibold shadow-sm' : 'text-[var(--text-2)] font-medium hover:text-[var(--text)]'}`}>
           <Icon kind={icon} size={15} />{label}
@@ -946,8 +1029,29 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
     </div>
   )
 
+  // A folder of files: the first thing on the list (10 Dec 2026).
+  const filesPanel = (
+    <FromFiles rows={fileRows} setRows={setFileRows} services={servicesRaw} quoted={fileQuoted}
+               quoting={fileQuoting} phone={phone} />
+  )
+  const filesTile = (
+    <button type="button" onClick={openFiles}
+            className={`w-full flex items-center gap-2.5 text-left rounded-xl border-[1.5px] px-3 py-2 transition-colors
+                        ${filesOpen ? 'border-zinc-900 bg-white' : 'border-black/15 bg-white hover:border-black/30'}`}>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"
+           strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+        <path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" /><path d="M12 10v6M9 13l3-3 3 3" />
+      </svg>
+      <span className="flex flex-col min-w-0">
+        <span className="text-[13px] font-semibold">From files{fileRows.length ? ` · ${fileRows.length}` : ''}</span>
+        <span className="text-[11px] text-[var(--text-3)]">Drop a folder, Octos counts the pages</span>
+      </span>
+    </button>
+  )
+
   const serviceList = (
     <div className="flex flex-col min-h-0 h-full">
+      <div className="mb-3">{filesTile}</div>
       <div className="relative mb-3">
         <Icon kind="search" size={16} className="absolute left-3 top-[10px] text-[var(--text-3)] pointer-events-none" />
         <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search services" aria-label="Search services"
@@ -1283,24 +1387,50 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
     : proforma ? (isPending ? 'Saving…' : `Save and share · ${fmt(cartTotal)}`)
     : isPending ? 'Creating…' : late ? 'Record late job' : forName ? `Create job for ${forName}` : 'Create job'
 
+  // The files from a dropped folder, as one block in the cart.
+  const filesBlock = big => fileRows.length > 0 && (
+    <div className={big ? 'px-3.5 py-3' : 'px-2.5 py-2 rounded-lg border border-black/[0.08] bg-white'}>
+      <div className="flex items-center gap-2">
+        <span className={`font-semibold flex-1 ${big ? 'text-[15.5px]' : 'text-[13px]'}`}>From files · {fileRows.length} file{fileRows.length === 1 ? '' : 's'}</span>
+        <button type="button" onClick={() => { openFiles(); setCartOpen(false) }} className={big ? 'text-[14px] font-semibold' : 'text-[11px] text-blue-700'}>Edit</button>
+        <button type="button" onClick={() => { setFileRows([]); setFilesOpen(false) }} className={big ? 'text-[14px] font-semibold text-[#D70015]' : 'text-[11px] text-red-700'}>Remove</button>
+      </div>
+      <div className={`mt-1 space-y-0.5 tabular-nums ${big ? 'text-[13.5px]' : 'text-[12px]'} text-[var(--text-2)]`} style={{ opacity: fileQuoting ? 0.5 : 1 }}>
+        {fileTotals.bw > 0 && <div className="flex justify-between"><span>B&amp;W · {fileTotals.bw} pages</span><span>{fileTotals.bwAmount.toFixed(2)}</span></div>}
+        {fileTotals.colour > 0 && <div className="flex justify-between"><span>Colour · {fileTotals.colour} pages</span><span>{fileTotals.colourAmount.toFixed(2)}</span></div>}
+      </div>
+      {filesProblem && <div className={`mt-1 font-semibold text-[#9a3412] ${big ? 'text-[13.5px]' : 'text-[12px]'}`}>{filesProblem}</div>}
+    </div>
+  )
+
+  // A folder of files is often priced for the customer before they say go:
+  // the same cart, as an invoice (a proforma), the files held with it.
+  const invoiceChoice = !proforma && !late && fileRows.length > 0
+  const invoiceInstead = () => {
+    setError('')
+    if (filesProblem) { setError(filesProblem); return }
+    invoiceIt()
+  }
+
   const cartPanel = (
     <div className="flex flex-col h-full min-h-0 gap-2.5">
       <div className="flex items-center gap-1.5">
         <Icon kind="cart" size={16} />
-        <h2 className="text-[13px] font-bold">Cart ({cart.length})</h2>
-        {cart.length > 0 && (
-          <button type="button" onClick={() => setCart([])} className="ml-auto h-7 px-1 text-xs font-semibold text-blue-700">Clear</button>
+        <h2 className="text-[13px] font-bold">Cart ({cartCount})</h2>
+        {cartCount > 0 && (
+          <button type="button" onClick={clearCart} className="ml-auto h-7 px-1 text-xs font-semibold text-blue-700">Clear</button>
         )}
       </div>
       <div className="flex-1 overflow-y-auto min-h-0 space-y-2">
-        {cart.length === 0 && (
+        {filesBlock(false)}
+        {cartCount === 0 && (
           <div className="border border-dashed border-black/15 rounded-lg py-4 px-3 flex flex-col items-center gap-1 text-center text-[var(--text-3)]">
             <Icon kind="cart" size={22} />
             <div className="text-[13px] font-semibold text-[var(--text)]">Nothing added yet</div>
             <div className="text-[11px]">Pick a service on the left to set it up.</div>
           </div>
         )}
-        {cart.map(item => (
+        {ownCart.map(item => (
           <div key={item._id} className="flex items-start gap-2 px-2.5 py-1.5 rounded-lg border border-black/[0.08] bg-white">
             <div className="min-w-0 flex-1">
               <div className="text-[13px] font-semibold">{item.service.name}</div>
@@ -1362,11 +1492,17 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
                  className="w-full h-8 px-2.5 text-xs bg-white border border-black/15 rounded-lg outline-none focus:border-zinc-900" />
         )}
         {error && <p className="text-sm text-red-700">{error}</p>}
-        <button type="button" onClick={handleSubmit} disabled={isPending || cart.length === 0 || quoting}
+        <button type="button" onClick={handleSubmit} disabled={isPending || cartCount === 0 || quoting}
                 className="w-full inline-flex items-center justify-center gap-1.5 h-10 rounded-lg bg-zinc-900 text-white text-[13px] font-semibold disabled:bg-black/20">
           <Icon kind="check" size={15} />
           {submitWords}
         </button>
+        {invoiceChoice && (
+          <button type="button" onClick={invoiceInstead} disabled={isPending}
+                  className="w-full h-10 rounded-lg border border-black/20 bg-white text-[13px] font-semibold disabled:opacity-50">
+            Make an invoice instead
+          </button>
+        )}
         <button type="button" onClick={onClose} className="w-full h-8 text-xs font-semibold text-[var(--text-3)]">Cancel</button>
       </div>
     </div>
@@ -1518,6 +1654,7 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
 
   const phoneServices = (
     <>
+      <div className="mx-4 mt-4">{filesTile}</div>
       {sectionTitle('Services')}
       <label className="mx-4 h-[40px] px-3 rounded-[11px] bg-black/[0.06] flex items-center gap-2 text-[#8A8A8E]">
         <Icon kind="search" size={17} />
@@ -1548,7 +1685,6 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
     </>
   )
 
-  const cartCount = cart.length
   const phoneSheet = createPortal(
     <div className="ios fixed inset-0 z-[9999] flex flex-col animate-slideUp" style={{ background: '#F6F6F8' }}>
       {navBar(
@@ -1562,7 +1698,7 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
         <div className="mx-4 mt-3 p-[3px] rounded-[12px] bg-black/[0.06] flex" role="tablist" aria-label="Kind of job">
           {TYPES.map(([v, label, icon]) => (
             <button key={v} type="button" role="tab" aria-selected={jobType === v}
-                    onClick={() => { setJobType(v); if (!proforma) setCart([]); setSelected(null); setSelArtwork(null) }}
+                    onClick={() => { setJobType(v); if (!proforma) clearCart(); setSelected(null); setSelArtwork(null) }}
                     className={`flex-1 h-[36px] rounded-[9px] inline-flex items-center justify-center gap-1.5 text-[14px] font-semibold transition-colors
                                 ${jobType === v ? 'bg-white text-[#111] shadow-[0_2px_6px_rgba(0,0,0,0.10)]' : 'text-[#3A3A3C]'}`}>
               <Icon kind={icon} size={16} />{label}
@@ -1614,11 +1750,27 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
         </section>
       )}
 
+      {/* A folder of files */}
+      {filesOpen && !selected && (
+        <section aria-label="From files" className="ios-push absolute inset-0 z-10 flex flex-col" style={{ background: '#F6F6F8' }}>
+          {navBar(backButton('Services', () => setFilesOpen(false)), 'From files', null)}
+          <div className="flex-1 overflow-y-auto px-4 pt-4 pb-6">{filesPanel}</div>
+          {footer(
+            <>
+              {filesProblem && <p className="m-0 mb-2 text-center text-[13.5px] font-semibold text-[#9a3412]">{filesProblem}</p>}
+              <button type="button" onClick={() => setFilesOpen(false)} className={redButton} style={RED_FILL}>
+                <Icon kind="check" size={18} />Done{fileItems.length ? <span className="opacity-80 tabular-nums">· {fmt(fileTotals.bwAmount + fileTotals.colourAmount)}</span> : null}
+              </button>
+            </>
+          )}
+        </section>
+      )}
+
       {/* The cart */}
       {cartOpen && (
         <section aria-label="Cart" className="ios-push absolute inset-0 z-20 flex flex-col" style={{ background: '#F6F6F8' }}>
           {navBar(backButton('Add more', () => setCartOpen(false)), 'Cart',
-            cartCount > 0 && <button type="button" onClick={() => setCart([])} className="text-[16px] text-[#D70015] px-2">Clear</button>)}
+            cartCount > 0 && <button type="button" onClick={clearCart} className="text-[16px] text-[#D70015] px-2">Clear</button>)}
           <div className="flex-1 overflow-y-auto pb-6">
             {customer && (
               <div className={`${card} mt-4 flex items-center gap-3 px-3.5 py-3`}>
@@ -1632,8 +1784,9 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
             {sectionTitle(`${cartCount} item${cartCount === 1 ? '' : 's'}`)}
             <div className={`${card} overflow-hidden`}>
               {cartCount === 0 && <p className="m-0 px-4 py-6 text-center text-[15px] text-[#8A8A8E]">Nothing added yet.</p>}
-              {cart.map((item, i) => (
-                <div key={item._id} className={`flex items-start gap-3 px-3.5 py-3 ${i ? 'border-t border-black/[0.07]' : ''}`}>
+              {filesBlock(true)}
+              {ownCart.map((item, i) => (
+                <div key={item._id} className={`flex items-start gap-3 px-3.5 py-3 ${i || fileRows.length ? 'border-t border-black/[0.07]' : ''}`}>
                   <span className="w-8 h-8 rounded-[9px] grid place-items-center shrink-0"
                         style={{ background: tintOf(GROUP_OF[kindOf(item.service)])[0], color: tintOf(GROUP_OF[kindOf(item.service)])[1] }}>
                     <Icon kind={iconOf(item.service)} size={17} />
@@ -1675,6 +1828,12 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
               <button type="button" onClick={handleSubmit} disabled={isPending || cartCount === 0 || quoting} className={redButton} style={RED_FILL}>
                 <Icon kind="check" size={18} />{submitWords}{!proforma && !isPending ? <span className="opacity-80 tabular-nums">· {fmt(cartTotal)}</span> : null}
               </button>
+              {invoiceChoice && (
+                <button type="button" onClick={invoiceInstead} disabled={isPending}
+                        className="w-full mt-2 h-[50px] rounded-[14px] bg-white border border-black/15 text-[16px] font-semibold disabled:opacity-50">
+                  Make an invoice instead
+                </button>
+              )}
             </>
           )}
         </section>
@@ -1725,7 +1884,7 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
 
           <div key={jobType} className="flex-1 min-h-0 grid grid-cols-[300px_1fr_280px] animate-unfold">
             <div className="p-4 border-r border-black/[0.07] min-h-0 flex flex-col">{serviceList}</div>
-            <div className="p-4 overflow-y-auto min-h-0">{editor}</div>
+            <div className="p-4 overflow-y-auto min-h-0">{filesOpen ? filesPanel : editor}</div>
             <div className="p-3.5 bg-[#fafaf9] border-l border-black/[0.07] min-h-0">{cartPanel}</div>
           </div>
       </div>
@@ -1742,6 +1901,28 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
           onUseExisting={c => { chooseCustomer(c); setRegistering(false) }}
           onSuccess={() => setRegistering(false)}
         />
+      )}
+      {madeInvoice && createPortal(
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 p-4">
+          <div className="bg-[var(--panel)] rounded-2xl shadow-2xl w-full max-w-sm p-5 animate-slideUp">
+            <div className="text-[15px] font-bold">Invoice made</div>
+            <p className="mt-1 text-[13px] text-[var(--text-2)]">
+              {madeInvoice.proforma_number} for {fmt(madeInvoice.total)}, issued and valid 14 days. The files are kept with it
+              and go onto the job when the customer says go.
+            </p>
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={async () => {
+                try {
+                  const res = await getProformaPdf(madeInvoice.id)
+                  await saveFile(`${madeInvoice.proforma_number}.pdf`, res.data, `proforma-${madeInvoice.id}`)
+                } catch { setError('Could not build the document. It is in Proformas.') }
+              }} className="flex-1 h-11 rounded-xl bg-zinc-900 text-white text-[14px] font-semibold">Download PDF</button>
+              <button type="button" onClick={() => { setMadeInvoice(null); onSuccess?.(); onClose() }}
+                      className="flex-1 h-11 rounded-xl border border-black/15 text-[14px] font-semibold">Done</button>
+            </div>
+          </div>
+        </div>,
+        document.body,
       )}
       {successJob && (
         <JobSuccessOverlay
