@@ -24,6 +24,7 @@ import { useAuth } from '../../context/AuthContext'
 import JobSuccessOverlay from '../shared/JobSuccessOverlay'
 import CounterArtwork from '../shared/CounterArtwork'
 import FromFiles from './FromFiles'
+import { ALL_START, forAllOf, settingsOf } from './filesBar'
 import { saveFile } from '../../api/saveFile'
 import NewCustomerModal from './NewCustomerModal'
 import client from '../../api/client'
@@ -200,6 +201,7 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
   const [ownCart,       setCart]          = useState([])
   // A folder of files (10 Dec 2026): one row a file, counted by the server.
   const [fileRows,      setFileRows]      = useState([])
+  const [fileBar,       setFileBar]       = useState(ALL_START)   // what "For all files" was set to
   const [filesOpen,     setFilesOpen]     = useState(false)
   const [madeInvoice,   setMadeInvoice]   = useState(null)
   const [customer,      setCustomer]      = useState(null)
@@ -248,10 +250,15 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
   // ── Files from a dropped folder: priced together by the server, as the
   // job will price them; each file's black-and-white and colour pages are
   // a line each, its pages from Octos's count (10 Dec 2026).
-  const fileAsk = fileRows.filter(r => r.state === 'ready' && r.token).map(r => ({
-    token: r.token, mode: r.mode, copies: r.copies, bw_service: r.bw, colour_service: r.colour,
-    ...(r.ask ? { pages: r.pages } : {}),
-  }))
+  // Each file as it will print: its own choices, else the bar's (filesBar.js).
+  const fileAll = forAllOf(fileBar, servicesRaw)
+  const fileAsk = fileRows.filter(r => r.state === 'ready' && r.token).map(r => {
+    const set = settingsOf(r, fileAll)
+    return {
+      token: r.token, mode: set.mode, copies: set.copies, bw_service: set.bw, colour_service: set.colour,
+      ...(r.ask ? { pages: r.pages } : {}),
+    }
+  })
   const fileAskKey = JSON.stringify(fileAsk)
   const [fileKeyDebounced, setFileKeyDebounced] = useState(fileAskKey)
   useEffect(() => { const t = setTimeout(() => setFileKeyDebounced(fileAskKey), 400); return () => clearTimeout(t) }, [fileAskKey])
@@ -301,7 +308,7 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
     return ''
   })()
   const cart = useMemo(() => [...ownCart, ...fileItems], [ownCart, fileItems])
-  const clearCart = () => { setCart([]); setFileRows([]); setFilesOpen(false) }
+  const clearCart = () => { setCart([]); setFileRows([]); setFileBar(ALL_START); setFilesOpen(false) }
   const openFiles = () => { setSelected(null); setSelArtwork(null); setFilesOpen(true) }
   const fileTotals = fileItems.reduce((t, i) => ({ ...t, [i.bulk.part]: t[i.bulk.part] + i.pages * i.quantity,
     [`${i.bulk.part}Amount`]: t[`${i.bulk.part}Amount`] + parseFloat(i._price || 0) }), { bw: 0, colour: 0, bwAmount: 0, colourAmount: 0 })
@@ -1031,7 +1038,7 @@ export default function NewJobModal({ onClose, onSuccess, late = false, held = f
 
   // A folder of files: the first thing on the list (10 Dec 2026).
   const filesPanel = (
-    <FromFiles rows={fileRows} setRows={setFileRows} services={servicesRaw} quoted={fileQuoted}
+    <FromFiles rows={fileRows} setRows={setFileRows} all={fileAll} setAll={setFileBar} services={servicesRaw} quoted={fileQuoted}
                quoting={fileQuoting} phone={phone} />
   )
   const filesTile = (

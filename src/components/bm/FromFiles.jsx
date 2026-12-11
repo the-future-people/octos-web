@@ -3,9 +3,9 @@
 // A job or an invoice from a folder of files (10 Dec 2026, Khofi's flash
 // drive). The counter drops the files, or the whole folder, and Octos counts
 // each one: every page as it prints, and which pages are in colour. One row
-// a file. "For all files" sets the services and copies at once; any row can
-// then be changed: printed as found, all black and white or all colour, on
-// other services, more copies.
+// a file. "For all files" sets how they print (as found, all black and
+// white, all colour), the papers and the copies at once; any row can then be
+// changed on its own (filesBar.js: a row follows the bar until changed).
 //
 // The counting and the prices are the server's (jobs/files/count/ and
 // jobs/files/quote/). Pages can't be typed, except for Excel, whose pages
@@ -14,9 +14,9 @@
 
 import { useRef, useState } from 'react'
 import client from '../../api/client'
+import { MODES, isColourService, pageServices, settingsOf } from './filesBar'
 
 const ACCEPT = '.pdf,.doc,.docx,.odt,.rtf,.ppt,.pptx,.odp,.xls,.xlsx,.xlsm,.ods,.csv,.png,.jpg,.jpeg,.gif,.webp,.bmp,.tif,.tiff'
-const MODES = [['found', 'As found'], ['bw', 'All B&W'], ['colour', 'All colour']]
 // What a flash drive carries besides the customer's files: Word's lock files,
 // the system's own. Left out quietly.
 const NOISE = /^(~\$|\.)|^(thumbs\.db|desktop\.ini)$|\.(lnk|tmp|ini|db)$/i
@@ -26,21 +26,6 @@ const COL_SQ = '#ea7a2c'
 const FIELD = `h-9 px-2.5 text-[13px] bg-white border border-black/15 rounded-xl outline-none focus:border-zinc-900`
 const LABEL = 'flex flex-col gap-1 text-[11px] font-semibold text-[var(--text-2)]'
 const COLS = 'grid grid-cols-[minmax(0,1fr)_48px_44px_48px_60px_70px_28px] gap-2'
-
-// Services priced by the page from a file: what a file can be printed on.
-const pageServices = services => services.filter(s =>
-  s.is_active && !s.addon_only && s.requires_file_upload && (s.spec_template || []).some(f => f.key === 'pages'))
-const isColourService = s => !!s?.smart_defaults?.is_color || /colou?r/i.test(s?.name || '')
-
-// The usual: A4, one side, black and white or colour.
-function defaultServices(list) {
-  const score = (s, colour) => (isColourService(s) === colour ? 4 : 0) + (/a4/i.test(s.name) ? 2 : 0)
-    + (/both|2-sided|front and back|two/i.test(`${s.name} ${s.variant_label || ''}`) ? 0 : 1)
-  const best = colour => [...list].sort((a, b) => score(b, colour) - score(a, colour))[0]
-  const bw = best(false)
-  const colour = best(true)
-  return { bw: bw && !isColourService(bw) ? bw.id : null, colour: colour && isColourService(colour) ? colour.id : null }
-}
 
 const extOf = name => (name.split('.').pop() || '').toUpperCase().slice(0, 4)
 
@@ -58,12 +43,9 @@ async function filesIn(entry) {
   return (await Promise.all(all.map(filesIn))).flat()
 }
 
-export default function FromFiles({ rows, setRows, services, quoted, quoting, phone }) {
+// all: the bar as it stands (filesBar.forAllOf); setAll: what was chosen in it.
+export default function FromFiles({ rows, setRows, all, setAll: setBar, services, quoted, quoting, phone }) {
   const list = pageServices(services)
-  const usual = defaultServices(list)
-  const [forAll, setForAll] = useState({ bw: null, colour: null, copies: 1 })
-  const bwAll = forAll.bw ?? usual.bw
-  const colourAll = forAll.colour ?? usual.colour
   const [over, setOver] = useState(false)
   const [open, setOpen] = useState(null)      // the row whose services are being changed
   const queue = useRef([])
@@ -100,7 +82,8 @@ export default function FromFiles({ rows, setRows, services, quoted, quoting, ph
     const made = fresh.map(f => ({
       key: `${f.name}-${f.size}-${Math.random().toString(36).slice(2, 8)}`,
       name: f.name, size: f.size, ext: extOf(f.name), state: 'counting',
-      mode: 'found', copies: forAll.copies, bw: bwAll, colour: colourAll, pages: '',
+      // null: follows "For all files" until changed on this row.
+      mode: null, copies: null, bw: null, colour: null, pages: '',
     }))
     setRows(rs => [...rs, ...made])
     made.forEach((r, i) => queue.current.push({ key: r.key, file: fresh[i] }))
@@ -115,11 +98,16 @@ export default function FromFiles({ rows, setRows, services, quoted, quoting, ph
     else add([...(e.dataTransfer.files || [])])
   }
   // A choice for all files changes every file as it is made (10 Dec 2026:
-  // choosing and then pressing Apply looked as if nothing happened).
+  // choosing and then pressing Apply looked as if nothing happened): each
+  // row lets go of its own choice of that and follows the bar again.
   const setAll = change => {
-    setForAll(f => ({ ...f, ...change }))
-    setRows(rs => rs.map(r => ({ ...r, ...change })))
+    setBar(f => ({ ...f, ...change }))
+    const followed = Object.fromEntries(Object.keys(change).map(k => [k, null]))
+    setRows(rs => rs.map(r => ({ ...r, ...followed })))
   }
+  // A row's own choice; choosing what the bar says makes it follow the bar again.
+  const setRow = (key, field, value) => patch(key, { [field]: value === all[field] ? null : value })
+  const own = (r, field) => r[field] !== null && r[field] !== undefined
   const remove = key => setRows(rs => rs.filter(r => r.key !== key))
 
   // A service's name with its version, so one product's versions can be told apart.
@@ -142,11 +130,12 @@ export default function FromFiles({ rows, setRows, services, quoted, quoting, ph
   // One row's facts: what Octos found and what it costs.
   const facts = r => {
     const q = r.token ? quoted[r.token] : null
-    const colourList = r.mode === 'bw' ? [] : r.mode === 'colour' ? null : (r.colourFound || [])
+    const mode = settingsOf(r, all).mode
+    const colourList = mode === 'bw' ? [] : mode === 'colour' ? null : (r.colourFound || [])
     const strip = r.pagesFound
       ? Array.from({ length: Math.min(r.pagesFound, 60) }, (_, i) => (colourList === null || colourList.includes(i + 1) ? COL_SQ : BW_SQ))
       : []
-    const mixed = r.mode === 'found' && (r.colourFound || []).length > 0 && r.colourFound.length < r.pagesFound
+    const mixed = mode === 'found' && (r.colourFound || []).length > 0 && r.colourFound.length < r.pagesFound
     return { q, strip, mixed }
   }
   const status = r => {
@@ -166,10 +155,10 @@ export default function FromFiles({ rows, setRows, services, quoted, quoting, ph
     </div>
   )
   const copiesBox = r => (
-    <input type="number" inputMode="numeric" min={1} value={r.copies} aria-label={`Copies of ${r.name}`}
-           onChange={e => patch(r.key, { copies: Math.max(1, parseInt(e.target.value) || 1) })}
+    <input type="number" inputMode="numeric" min={1} value={settingsOf(r, all).copies} aria-label={`Copies of ${r.name}`}
+           onChange={e => setRow(r.key, 'copies', Math.max(1, parseInt(e.target.value) || 1))}
            className={`w-14 h-8 text-center rounded-[9px] border outline-none focus:border-zinc-900 ${phone ? 'text-[16px] h-10 w-16' : 'text-[13px]'}
-                       ${r.copies !== forAll.copies ? 'border-zinc-900' : 'border-black/15'}`} />
+                       ${own(r, 'copies') ? 'border-zinc-900' : 'border-black/15'}`} />
   )
   const pagesBox = r => (
     <input type="number" inputMode="numeric" min={1} value={r.pages} placeholder="?" aria-label={`Pages of ${r.name}`}
@@ -178,30 +167,41 @@ export default function FromFiles({ rows, setRows, services, quoted, quoting, ph
                        ${r.pages ? 'border-black/15' : 'border-[#ea7a2c] bg-[#fff6ef]'}`} />
   )
   const modeSelect = r => (
-    <select value={r.mode} aria-label={`Print ${r.name} as`} onChange={e => patch(r.key, { mode: e.target.value })}
-            className={`${FIELD} ${phone ? 'text-[16px] h-10' : 'h-8 text-[12px] px-2'}`}>
+    <select value={settingsOf(r, all).mode} aria-label={`Print ${r.name} as`} onChange={e => setRow(r.key, 'mode', e.target.value)}
+            className={`${FIELD} ${phone ? 'text-[16px] h-10' : 'h-8 text-[12px] px-2'} ${own(r, 'mode') ? '!border-zinc-900' : ''}`}>
       {MODES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
     </select>
   )
   const servicesEditor = r => (
     <div className="flex flex-wrap items-end gap-2.5 px-3.5 py-2.5 bg-black/[0.025] border-b border-black/[0.06]">
-      <label className={LABEL}>Black-and-white pages on{serviceSelect(r.bw, false, v => patch(r.key, { bw: v }), `Black and white for ${r.name}`)}</label>
-      <label className={LABEL}>Colour pages on{serviceSelect(r.colour, true, v => patch(r.key, { colour: v }), `Colour for ${r.name}`)}</label>
+      <label className={LABEL}>Black-and-white pages on{serviceSelect(settingsOf(r, all).bw, false, v => setRow(r.key, 'bw', v), `Black and white for ${r.name}`)}</label>
+      <label className={LABEL}>Colour pages on{serviceSelect(settingsOf(r, all).colour, true, v => setRow(r.key, 'colour', v), `Colour for ${r.name}`)}</label>
       <button type="button" onClick={() => setOpen(null)} className="h-9 px-3 text-[13px] font-semibold rounded-xl border border-black/15 bg-white">Done</button>
     </div>
   )
   // What this file prints on, by name: the paper of the pages it has.
   const setupWords = r => {
     const q = r.token ? quoted[r.token] : null
-    const hasColour = r.mode === 'colour' || (r.mode === 'found' && (q ? q.colour > 0 : (r.colourFound || []).length > 0))
-    const hasBw = r.mode === 'bw' || (r.mode === 'found' && (q ? q.bw > 0 : (r.colourFound || []).length < (r.pagesFound || 1)))
-    return [hasBw && nameOf(r.bw), hasColour && nameOf(r.colour)].filter(Boolean).join(' + ') || nameOf(r.bw)
+    const { mode, bw, colour } = settingsOf(r, all)
+    const hasColour = mode === 'colour' || (mode === 'found' && (q ? q.colour > 0 : (r.colourFound || []).length > 0))
+    const hasBw = mode === 'bw' || (mode === 'found' && (q ? q.bw > 0 : (r.colourFound || []).length < (r.pagesFound || 1)))
+    return [hasBw && nameOf(bw), hasColour && nameOf(colour)].filter(Boolean).join(' + ') || nameOf(bw)
   }
+  // Which papers any file uses: one no file uses is greyed in the bar.
+  const uses = rows.reduce((u, r) => {
+    const mode = settingsOf(r, all).mode
+    const colours = (r.colourFound || []).length
+    return {
+      bw: u.bw || mode === 'bw' || (mode === 'found' && (r.ask || colours < (r.pagesFound || 1))),
+      colour: u.colour || mode === 'colour' || (mode === 'found' && colours > 0),
+    }
+  }, { bw: false, colour: false })
 
   const totals = rows.reduce((t, r) => {
     const q = r.token ? quoted[r.token] : null
     if (!q || q.error) return t
-    return { bw: t.bw + q.bw * r.copies, colour: t.colour + q.colour * r.copies }
+    const copies = settingsOf(r, all).copies
+    return { bw: t.bw + q.bw * copies, colour: t.colour + q.colour * copies }
   }, { bw: 0, colour: 0 })
   const counting = rows.filter(r => r.state === 'counting').length
 
@@ -235,10 +235,16 @@ export default function FromFiles({ rows, setRows, services, quoted, quoting, ph
       {rows.length > 0 && (
         <div className="flex flex-wrap items-end gap-2.5 px-3 py-2.5 rounded-2xl bg-black/[0.035]">
           <div className="text-[12px] font-semibold self-center mr-1">For all files</div>
-          <label className={LABEL}>Black and white on{serviceSelect(bwAll, false, v => setAll({ bw: v }), 'Black and white for all files')}</label>
-          <label className={LABEL}>Colour on{serviceSelect(colourAll, true, v => setAll({ colour: v }), 'Colour for all files')}</label>
+          <label className={LABEL}>Print as
+            <select value={all.mode} aria-label="Print all files as" onChange={e => setAll({ mode: e.target.value })}
+                    className={`${FIELD} ${phone ? 'text-[16px] h-11' : ''}`}>
+              {MODES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </label>
+          <label className={`${LABEL} ${uses.bw ? '' : 'opacity-50'}`}>Black and white on{serviceSelect(all.bw, false, v => setAll({ bw: v }), 'Black and white for all files')}</label>
+          <label className={`${LABEL} ${uses.colour ? '' : 'opacity-50'}`}>Colour on{serviceSelect(all.colour, true, v => setAll({ colour: v }), 'Colour for all files')}</label>
           <label className={LABEL}>Copies
-            <input type="number" inputMode="numeric" min={1} value={forAll.copies}
+            <input type="number" inputMode="numeric" min={1} value={all.copies}
                    onChange={e => setAll({ copies: Math.max(1, parseInt(e.target.value) || 1) })}
                    className={`${FIELD} w-16 ${phone ? 'text-[16px] h-11' : ''}`} />
           </label>
