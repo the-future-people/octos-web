@@ -282,7 +282,7 @@ export default function ReportsPhone() {
   const now = new Date()
   const [pick, setPick] = useState({ month: now.getMonth() + 1, year: now.getFullYear() })
   const tabs = [['days', 'Days', gaps], ['weeks', 'Weeks'], ['month', 'Month'], ['year', 'Year'], ['ledger', 'Ledger']]
-  if (user?.can_generate_branch_statement) tabs.push(['statement', 'Statement'])
+  if (user?.can_make_statement || user?.can_generate_branch_statement) tabs.push(['statement', 'Statement'])
   const openMonth = (month, year) => { setPick({ month, year }); setTab('month') }
 
   return (

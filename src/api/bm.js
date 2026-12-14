@@ -69,9 +69,10 @@ export const getWorkload      = () =>
 export const getEODPrediction = () =>
   client.get('/api/v1/analytics/prediction/')
 
-export const downloadBranchStatement = (dateFrom, dateTo) =>
+// branch: only the owner may name one (the Eye); anyone else gets their own.
+export const downloadBranchStatement = (dateFrom, dateTo, branch) =>
   client.get('/api/v1/finance/branch-statement/', {
-    params: { date_from: dateFrom, date_to: dateTo },
+    params: { date_from: dateFrom, date_to: dateTo, ...(branch ? { branch } : {}) },
     responseType: 'blob',
   })
 

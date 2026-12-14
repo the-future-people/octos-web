@@ -294,7 +294,7 @@ export function StatementTab() {
         <Field label="To"><input type="date" value={to} onChange={e => setTo(e.target.value)} className="w-full mt-1 text-[16px] bg-transparent outline-none" /></Field>
         {error && <p className="m-0 text-[14px] text-[#B91C1C]">{error}</p>}
         <RedButton onClick={go} busy={make.isPending ? 'Making the statement…' : null}>Download statement</RedButton>
-        <p className="m-0 px-1 text-[13px] text-[#8A8A8E]">Only the business owner can make this. Keep it as you would any private business paper.</p>
+        <p className="m-0 px-1 text-[13px] text-[#8A8A8E]">Only the business owner, or someone they let, can make this. Keep it as you would any private business paper.</p>
       </div>
     </>
   )

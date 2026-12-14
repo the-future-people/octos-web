@@ -1,6 +1,7 @@
 // src/components/eye/lenses/Money.jsx
 import { eyeMoney } from '../../../api/eye'
 import { MoneyFlow } from '../Flows'
+import Statement from '../Statement'
 import { C, cedis } from '../theme'
 import { Alerts, Bar, Change, Failed, Loading, NotYet, Pane, Row } from '../ui'
 import { PeriodPills, ScopeHead, grid, useEye } from './common'
@@ -58,6 +59,7 @@ export default function Money({ nav }) {
           </div>)}
         </Pane>
         <Alerts alerts={d.alerts} title="MONEY ALERTS" onOpen={(a) => a.lens && nav.setLens(a.lens, a.target)} />
+        <Statement nav={nav} scopeName={d.scope?.name || ''} />
       </div>
     </div>
   )

@@ -1966,7 +1966,8 @@ export default function Reports() {
 
 function ReportsComputer() {
   const { user } = useAuth()
-  const canGenerateStatement = user?.can_generate_branch_statement
+  // The owner, or an account let make the statement (14 Dec 2026).
+  const canGenerateStatement = user?.can_make_statement || user?.can_generate_branch_statement
 
   const tabs = canGenerateStatement
     ? [...TABS, 'Investor Statement']
