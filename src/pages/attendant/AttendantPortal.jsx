@@ -255,15 +255,15 @@ export default function AttendantPortal() {
           )}
 
           {/* Desktop sidebar — icon only on sm, full on md+ */}
-          <aside className="hidden sm:flex md:w-60 sm:w-12 shrink-0 bg-[var(--panel)]
+          <aside className="hidden sm:flex md:w-56 sm:w-12 shrink-0 bg-[var(--panel)]
             border-r border-[var(--border)] flex-col overflow-y-auto">
 
             {/* Full labels — md+, with who is on shift at the foot */}
-            <div className="hidden md:flex flex-col min-h-full pt-4 px-3">
+            <div className="hidden md:flex flex-col min-h-full pt-3 px-3">
               {NAV.map(item => (
                 <button key={item.key} onClick={() => handleNav(item.key)}
-                  className={`w-full flex items-center gap-3.5 px-3.5 py-2.5 mb-1 text-[15px]
-                    transition-colors text-left rounded-xl
+                  className={`w-full flex items-center gap-3 px-3 py-2 mb-0.5 text-[13.5px]
+                    transition-colors text-left rounded-lg
                     ${page === item.key ? NAV_ON : NAV_OFF}`}>
                   <span className="shrink-0">{item.icon}</span>
                   {item.label}

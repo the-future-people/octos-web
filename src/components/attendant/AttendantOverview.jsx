@@ -92,7 +92,7 @@ const Icon = ({ children, size = 20, width = 1.8, className = '' }) => (
     strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className}`} aria-hidden>{children}</svg>
 )
 
-const card = 'rounded-[18px] border border-[var(--border)] bg-[var(--panel)]'
+const card = 'rounded-2xl border border-[var(--border)] bg-[var(--panel)]'
 
 // ── Greeting ─────────────────────────────────────────────────────────────
 
@@ -103,10 +103,10 @@ function Hello({ user, me, closed }) {
   const name = me?.first_name || user?.first_name || ''
   return (
     <div className="today-rise">
-      <h1 className="text-[26px] sm:text-[30px] leading-tight font-extrabold tracking-tight text-[var(--text)]">
+      <h1 className="text-[20px] sm:text-[22px] leading-tight font-extrabold tracking-tight text-[var(--text)]">
         {greeting}, {name} <span aria-hidden>👋</span>
       </h1>
-      <p className="text-[15px] text-[var(--text-2)] mt-1">
+      <p className="text-[13px] text-[var(--text-2)] mt-0.5">
         {closed
           ? 'Good day’s work. Hand over what’s ready, then sign off.'
           : me?.streak > 0
@@ -129,13 +129,13 @@ const TILE_TONES = {
 function Tile({ tone, icon, value, label, children, delay }) {
   const [bg, fg] = TILE_TONES[tone]
   return (
-    <div className={`today-rise ${card} p-4 flex items-center gap-3 min-w-0`} style={{ animationDelay: `${delay}ms` }}>
-      <span className="w-11 h-11 rounded-xl grid place-items-center shrink-0" style={{ background: bg, color: fg }}>
-        <Icon>{icon}</Icon>
+    <div className={`today-rise ${card} px-3 py-2.5 flex items-center gap-2.5 min-w-0`} style={{ animationDelay: `${delay}ms` }}>
+      <span className="w-8 h-8 rounded-lg grid place-items-center shrink-0" style={{ background: bg, color: fg }}>
+        <Icon size={16}>{icon}</Icon>
       </span>
       <div className="min-w-0 flex-1">
-        <div className="text-[26px] leading-none font-extrabold text-[var(--text)] tabular-nums"><CountUp value={value} /></div>
-        <div className="text-[13px] text-[var(--text-2)] mt-1 leading-tight">{label}</div>
+        <div className="text-[18px] leading-none font-extrabold text-[var(--text)] tabular-nums"><CountUp value={value} /></div>
+        <div className="text-[11.5px] text-[var(--text-2)] mt-0.5 leading-tight truncate">{label}</div>
         {children}
       </div>
     </div>
@@ -147,14 +147,14 @@ function Tiles({ me }) {
   const target = Math.max(me.target || 1, 1)
   const reached = me.total >= target
   return (
-    <div className="grid grid-cols-2 min-[1380px]:grid-cols-4 gap-3">
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
       <Tile tone="red" delay={40} value={me.total} label="Jobs today"
         icon={<><path d="m12 2 9 5-9 5-9-5z" /><path d="m3 12 9 5 9-5M3 17l9 5 9-5" /></>}>
-        <div className="mt-2 h-1.5 rounded-full bg-[var(--today-chip)] overflow-hidden" title={`Your usual: ${me.target}`}>
+        <div className="mt-1.5 h-1 rounded-full bg-[var(--today-chip)] overflow-hidden" title={`Your usual: ${me.target}`}>
           <div className="h-full rounded-full" style={{ width: `${Math.min(100, (me.total / target) * 100)}%`,
             background: reached ? '#16A34A' : RED, transition: 'width 1s ease' }} />
         </div>
-        <div className="text-[11px] text-[var(--text-3)] mt-1">{reached ? 'Usual reached 🎉' : `Your usual: ${me.target}`}</div>
+        <div className="text-[10px] text-[var(--text-3)] mt-0.5 truncate">{reached ? 'Usual reached 🎉' : `Your usual: ${me.target}`}</div>
       </Tile>
       <Tile tone="amber" delay={80} value={st.to_pay} label="Waiting to pay"
         icon={<><rect x="2" y="6" width="20" height="13" rx="2" /><path d="M2 10h20M6 15h3" /></>} />
@@ -175,7 +175,7 @@ function ScanIn({ scans, closed, onStartJob, onOpenChat }) {
   return (
     <div className="space-y-2">
       {showing.map(s => (
-        <div key={s.id} className="today-slide relative flex flex-wrap items-center gap-3 rounded-[14px] border p-3.5 pr-10"
+        <div key={s.id} className="today-slide relative flex flex-wrap items-center gap-3 rounded-xl border p-3 pr-10"
           style={{ borderColor: 'rgba(22,163,74,0.35)', background: 'rgba(22,163,74,0.07)' }}>
           <span className="w-9 h-9 rounded-full grid place-items-center bg-[#16A34A] text-white shrink-0">
             <Icon size={17} width={2.2}><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" />
@@ -236,15 +236,15 @@ function Incoming({ onNavigate }) {
   if (!waiting.length) return null
 
   return (
-    <section className={`today-incoming rounded-[18px] border-[1.5px] bg-[var(--panel)] p-5`}
+    <section className={`today-incoming rounded-2xl border-[1.5px] bg-[var(--panel)] p-4`}
       style={{ borderColor: RED }} aria-live="polite">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2">
         <span className="relative flex w-2.5 h-2.5">
           <span className="absolute inset-0 rounded-full animate-ping" style={{ background: RED, opacity: 0.5 }} />
           <span className="relative w-2.5 h-2.5 rounded-full" style={{ background: RED }} />
         </span>
-        <h2 className="text-[20px] font-extrabold tracking-tight text-[var(--text)]">Incoming</h2>
-        <span className="text-[13px] text-[var(--text-3)] sm:ml-auto">Front-desk orders · take one to start</span>
+        <h2 className="text-[16px] font-extrabold tracking-tight text-[var(--text)]">Incoming</h2>
+        <span className="text-[12px] text-[var(--text-3)] sm:ml-auto">Front-desk orders · take one to start</span>
       </div>
       {error && <div className="text-[12.5px] text-[#B42318] mb-1">{error}</div>}
       {waiting.slice(0, 4).map(j => {
@@ -252,22 +252,22 @@ function Incoming({ onNavigate }) {
         const paid = j.payment_state === 'SETTLED'
         const { name, detail } = orderName(j)
         return (
-          <div key={j.id} className="today-slide flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 py-3 border-t border-[var(--border)]">
+          <div key={j.id} className="today-slide flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 py-2.5 border-t border-[var(--border)]">
             <div className="min-w-0 flex-1 basis-full sm:basis-auto">
-              <div className="text-[15px] font-bold text-[var(--text)] truncate">{j.customer} · {name}</div>
-              <div className="text-[13px] text-[var(--text-2)] truncate">
+              <div className="text-[13.5px] font-bold text-[var(--text)] truncate">{j.customer} · {name}</div>
+              <div className="text-[12px] text-[var(--text-2)] truncate">
                 {detail ? `${detail} · ` : ''}{j.source}{j.counter?.code ? ` · pickup code ${j.counter.code}` : ''}
               </div>
             </div>
-            <span className="text-[11.5px] font-bold rounded-lg px-2.5 py-1 whitespace-nowrap"
+            <span className="text-[11px] font-bold rounded-md px-2 py-0.5 whitespace-nowrap"
               style={paid ? { background: 'rgba(22,163,74,0.12)', color: '#16A34A' }
                           : { background: 'rgba(245,158,11,0.14)', color: '#B45309' }}>
               {paid ? `Paid GHS ${money(j.paid)}` : j.counter ? 'Pays at the counter' : 'Not paid yet'}
             </span>
-            <span className="text-[12.5px] font-bold whitespace-nowrap tabular-nums"
+            <span className="text-[12px] font-bold whitespace-nowrap tabular-nums"
               style={{ color: mins >= 5 ? RED : 'var(--text-3)' }}>{waited(mins)}</span>
             <button onClick={() => { setError(''); take.mutate(j.id) }} disabled={take.isPending}
-              className="ml-auto sm:ml-0 h-9 px-4 rounded-[10px] text-white text-[13.5px] font-bold disabled:opacity-60"
+              className="ml-auto sm:ml-0 h-8 px-3.5 rounded-lg text-white text-[12.5px] font-bold disabled:opacity-60"
               style={{ background: RED }}>
               {take.isPending && take.variables === j.id ? 'Taking…' : 'Take it'}
             </button>
@@ -320,8 +320,8 @@ function JobIcon({ service }) {
     : /typ/.test(s) ? <><rect x="2" y="6" width="20" height="12" rx="2" /><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" /></>
     : <><path d="M6 9V2h12v7" /><rect x="3" y="9" width="18" height="8" rx="2" /><path d="M6 14h12v8H6z" /></>
   return (
-    <span className="w-10 h-10 rounded-[11px] bg-[var(--today-chip)] grid place-items-center text-[var(--text-2)] shrink-0">
-      <Icon size={19}>{path}</Icon>
+    <span className="w-8 h-8 rounded-lg bg-[var(--today-chip)] grid place-items-center text-[var(--text-2)] shrink-0">
+      <Icon size={16}>{path}</Icon>
     </span>
   )
 }
@@ -336,9 +336,9 @@ function MyJobs({ jobs, onNavigate }) {
   const shown = all ? list : list.slice(0, SHOWN)
 
   return (
-    <section className={`today-rise ${card} p-4 sm:p-5`} style={{ animationDelay: '120ms' }}>
+    <section className={`today-rise ${card} p-4`} style={{ animationDelay: '120ms' }}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mb-2">
-        <h2 className="text-[20px] font-extrabold tracking-tight text-[var(--text)] mr-1">My jobs today</h2>
+        <h2 className="text-[16px] font-extrabold tracking-tight text-[var(--text)] mr-1">My jobs today</h2>
         <div className="flex flex-wrap gap-1.5 order-3 sm:order-none basis-full sm:basis-auto">
           {FILTERS.map(([key, label, f]) => {
             const n = jobs.filter(f).length
@@ -346,7 +346,7 @@ function MyJobs({ jobs, onNavigate }) {
             const on = filter === key
             return (
               <button key={key} onClick={() => { setFilter(key); setAll(false) }}
-                className={`h-8 px-3 rounded-full text-[13px] font-semibold transition-colors
+                className={`h-7 px-2.5 rounded-full text-[12px] font-semibold transition-colors
                   ${on ? 'text-white' : 'bg-[var(--today-chip)] text-[var(--text-2)] hover:text-[var(--text)]'}`}
                 style={on ? { background: RED } : undefined}>
                 {label} ({n})
@@ -355,41 +355,41 @@ function MyJobs({ jobs, onNavigate }) {
           })}
         </div>
         <button onClick={() => setSearch(s => (s === null ? '' : null))} aria-label="Search my jobs"
-          className={`ml-auto w-9 h-9 rounded-[10px] border grid place-items-center transition-colors
+          className={`ml-auto w-8 h-8 rounded-lg border grid place-items-center transition-colors
             ${search !== null ? 'border-[var(--text-3)] text-[var(--text)]' : 'border-[var(--border)] text-[var(--text-2)]'}`}>
-          <Icon size={17}><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></Icon>
+          <Icon size={15}><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></Icon>
         </button>
       </div>
       {search !== null && (
         <input autoFocus value={search} onChange={e => setSearch(e.target.value)} placeholder="A name or a service"
-          className="w-full h-10 mb-2 px-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg)] text-[16px] sm:text-[14px] text-[var(--text)] outline-none focus:border-[var(--text-3)]" />
+          className="w-full h-9 mb-2 px-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[16px] sm:text-[14px] text-[var(--text)] outline-none focus:border-[var(--text-3)]" />
       )}
 
       {jobs.length === 0 ? (
-        <p className="text-[14px] text-[var(--text-3)] py-6 text-center">Your first job of the day will show up here.</p>
+        <p className="text-[13px] text-[var(--text-3)] py-5 text-center">Your first job of the day will show up here.</p>
       ) : list.length === 0 ? (
-        <p className="text-[14px] text-[var(--text-3)] py-6 text-center">Nothing here.</p>
+        <p className="text-[13px] text-[var(--text-3)] py-5 text-center">Nothing here.</p>
       ) : (
         <div>
           {shown.map((j, idx) => {
             const st = STAGE[j.stage] || STAGE.in_progress
             return (
               <button key={j.id} onClick={() => onNavigate('my-jobs')}
-                className="today-slide w-full flex items-center gap-3 py-3 border-t border-[var(--border)] text-left hover:bg-[var(--today-chip)] rounded-sm"
+                className="today-slide w-full flex items-center gap-3 py-2 border-t border-[var(--border)] text-left hover:bg-[var(--today-chip)] rounded-sm"
                 style={{ animationDelay: `${160 + Math.min(idx, 8) * 40}ms` }}>
                 <JobIcon service={j.service} />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-bold text-[var(--text)] truncate">{jobName(j)}</span>
-                  <span className="block text-[12.5px] text-[var(--text-3)] truncate">
+                  <span className="block text-[13px] font-bold text-[var(--text)] truncate">{jobName(j)}</span>
+                  <span className="block text-[11.5px] text-[var(--text-3)] truncate">
                     <b className="font-semibold text-[var(--text-2)]">{j.from_chat && '💬 '}{j.who}</b> · {j.source} · {clock(j.at)}
                   </span>
                 </span>
-                <span className="hidden md:block w-12 text-right text-[14px] font-semibold text-[var(--text-2)] tabular-nums shrink-0">
+                <span className="hidden md:block w-10 text-right text-[12.5px] font-semibold text-[var(--text-2)] tabular-nums shrink-0">
                   {j.quantity ? `×${j.quantity}` : ''}
                 </span>
-                <span className="hidden sm:block w-[92px] text-right text-[14px] font-bold text-[var(--text)] tabular-nums shrink-0">GHS {money(j.amount)}</span>
-                <span className="w-[118px] flex justify-end shrink-0">
-                  <span className="inline-flex items-center gap-1.5 rounded-[9px] px-2.5 py-1 text-[12px] font-bold whitespace-nowrap"
+                <span className="hidden sm:block w-[84px] text-right text-[12.5px] font-bold text-[var(--text)] tabular-nums shrink-0">GHS {money(j.amount)}</span>
+                <span className="w-[108px] flex justify-end shrink-0">
+                  <span className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-bold whitespace-nowrap"
                     style={{ background: st.bg, color: st.fg }}>
                     <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'currentColor' }} />{st.label}
                   </span>
@@ -399,7 +399,7 @@ function MyJobs({ jobs, onNavigate }) {
           })}
           {list.length > SHOWN && (
             <button onClick={() => setAll(a => !a)}
-              className="w-full pt-3 border-t border-[var(--border)] text-[13px] font-semibold text-[var(--text-2)] hover:text-[var(--text)]">
+              className="w-full pt-2.5 border-t border-[var(--border)] text-[12px] font-semibold text-[var(--text-2)] hover:text-[var(--text)]">
               {all ? 'Show fewer' : `Show all ${list.length}`}
             </button>
           )}
@@ -414,21 +414,21 @@ function MyJobs({ jobs, onNavigate }) {
 function NewJobButton({ closed, closesAt, onNewJob }) {
   if (closed) {
     return (
-      <div aria-disabled="true" className="today-rise w-full rounded-2xl py-4 flex items-center justify-center gap-3 bg-[var(--today-chip)] text-[var(--text-3)]">
-        <Icon size={20}><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></Icon>
+      <div aria-disabled="true" className="today-rise w-full rounded-xl py-2.5 flex items-center justify-center gap-3 bg-[var(--today-chip)] text-[var(--text-3)]">
+        <Icon size={17}><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></Icon>
         <span className="text-left leading-tight">
-          <span className="block text-[18px] font-bold">New job</span>
-          <span className="block text-[12px]">Recording closed{closesAt ? ` at ${clock(closesAt)}` : ''}</span>
+          <span className="block text-[14px] font-bold">New job</span>
+          <span className="block text-[11px]">Recording closed{closesAt ? ` at ${clock(closesAt)}` : ''}</span>
         </span>
       </div>
     )
   }
   return (
     <button onClick={onNewJob}
-      className="today-rise w-full rounded-2xl py-[18px] flex items-center justify-center gap-2.5 text-white text-[19px] font-bold
-        active:scale-[0.99] transition-[filter,transform] hover:brightness-95 shadow-[0_10px_22px_-10px_rgba(204,0,0,0.75)]"
+      className="today-rise w-full rounded-xl h-11 flex items-center justify-center gap-2 text-white text-[15px] font-bold
+        active:scale-[0.99] transition-[filter,transform] hover:brightness-95 shadow-[0_8px_18px_-10px_rgba(204,0,0,0.75)]"
       style={{ background: RED }}>
-      <Icon size={22} width={2.4}><path d="M12 5v14M5 12h14" /></Icon>
+      <Icon size={18} width={2.4}><path d="M12 5v14M5 12h14" /></Icon>
       New job
     </button>
   )
@@ -453,22 +453,22 @@ function MyShift({ shift, closed }) {
   const tight = left < 30 * 60_000
 
   return (
-    <section className={`today-rise ${card} p-5`} style={{ animationDelay: '60ms' }}>
-      <h3 className="flex items-center gap-2.5 text-[17px] font-extrabold text-[var(--text)]">
-        <Icon><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></Icon>My shift
+    <section className={`today-rise ${card} p-4`} style={{ animationDelay: '60ms' }}>
+      <h3 className="flex items-center gap-2 text-[14px] font-extrabold text-[var(--text)]">
+        <Icon size={16}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></Icon>My shift
       </h3>
-      <div className="relative h-2.5 rounded-full bg-[var(--today-chip)] mt-4 mb-3">
+      <div className="relative h-1.5 rounded-full bg-[var(--today-chip)] mt-3 mb-2.5">
         <div className="absolute inset-y-0 left-0 rounded-full"
           style={{ width: `${at(now)}%`, background: evening ? '#F59E0B' : RED, transition: 'width 1s linear' }} />
-        <span className="absolute -top-1 w-0.5 h-[18px] rounded bg-[var(--text)]" style={{ left: `${at(closes)}%` }}
+        <span className="absolute -top-1 w-0.5 h-3.5 rounded bg-[var(--text)]" style={{ left: `${at(closes)}%` }}
           title={`New jobs until ${clock(shift.recording_closes)}`} />
       </div>
-      <div className="grid grid-cols-3 text-[12px] text-[var(--text-3)]">
-        <div>Opened<b className="block text-[14px] text-[var(--text)]">{clock(shift.opens)}</b></div>
-        <div className="text-center">New jobs until<b className="block text-[14px] text-[var(--text)]">{clock(shift.recording_closes)}</b></div>
-        <div className="text-right">Sign off by<b className="block text-[14px] text-[var(--text)]">{clock(shift.sign_off)}</b></div>
+      <div className="grid grid-cols-3 text-[10.5px] text-[var(--text-3)]">
+        <div>Opened<b className="block text-[12.5px] text-[var(--text)]">{clock(shift.opens)}</b></div>
+        <div className="text-center">New jobs until<b className="block text-[12.5px] text-[var(--text)]">{clock(shift.recording_closes)}</b></div>
+        <div className="text-right">Sign off by<b className="block text-[12.5px] text-[var(--text)]">{clock(shift.sign_off)}</b></div>
       </div>
-      <div className="mt-3 rounded-[10px] px-3 py-2 text-[13px]"
+      <div className="mt-2.5 rounded-lg px-2.5 py-1.5 text-[12px]"
         style={evening ? { background: 'rgba(245,158,11,0.13)', color: '#92400E' }
                        : { background: 'var(--today-chip)', color: 'var(--text-2)' }}>
         {left === 0
@@ -518,37 +518,37 @@ function NeedsYou({ needs, onNavigate, onOpenChat }) {
   const now = useNow(30_000)
   const items = needItems(needs, now)
   return (
-    <section className={`today-rise ${card} p-5`} style={{ animationDelay: '100ms' }}>
-      <h3 className="flex items-center gap-2.5 text-[17px] font-extrabold text-[var(--text)]">
-        <Icon className="text-[#CC0000]"><path d="M13 2 3 14h9l-1 8 10-12h-9z" /></Icon>Needs you
+    <section className={`today-rise ${card} p-4`} style={{ animationDelay: '100ms' }}>
+      <h3 className="flex items-center gap-2 text-[14px] font-extrabold text-[var(--text)]">
+        <Icon size={16} className="text-[#CC0000]"><path d="M13 2 3 14h9l-1 8 10-12h-9z" /></Icon>Needs you
         {items.length > 0 && (
-          <span className="ml-auto min-w-[22px] h-[22px] px-1.5 rounded-full text-white text-[12px] font-bold grid place-items-center"
+          <span className="ml-auto min-w-[18px] h-[18px] px-1 rounded-full text-white text-[10.5px] font-bold grid place-items-center"
             style={{ background: RED }}>{items.length}</span>
         )}
       </h3>
       {items.length === 0 ? (
-        <div className="flex items-center gap-3 mt-3 rounded-[13px] border border-[var(--border)] px-3.5 py-3">
-          <span className="w-9 h-9 rounded-[10px] grid place-items-center text-white bg-[#16A34A] shrink-0">
-            <Icon size={16} width={3}><path d="M20 6 9 17l-5-5" /></Icon>
+        <div className="flex items-center gap-2.5 mt-2.5 rounded-xl border border-[var(--border)] px-3 py-2">
+          <span className="w-7 h-7 rounded-lg grid place-items-center text-white bg-[#16A34A] shrink-0">
+            <Icon size={13} width={3}><path d="M20 6 9 17l-5-5" /></Icon>
           </span>
           <div>
-            <div className="text-[14px] font-bold text-[var(--text)]">All clear</div>
-            <div className="text-[12.5px] text-[var(--text-3)]">Nothing is waiting on you.</div>
+            <div className="text-[12.5px] font-bold text-[var(--text)]">All clear</div>
+            <div className="text-[11.5px] text-[var(--text-3)]">Nothing is waiting on you.</div>
           </div>
         </div>
       ) : items.map(i => (
         <button key={i.key} onClick={() => (i.chatId ? onOpenChat(i.chatId) : onNavigate(i.to))}
-          className={`today-slide w-full flex items-center gap-3 mt-3 rounded-[13px] border px-3.5 py-3 text-left transition-colors
+          className={`today-slide w-full flex items-center gap-2.5 mt-2.5 rounded-xl border px-3 py-2 text-left transition-colors
             ${i.urgent ? 'today-urgent border-[rgba(204,0,0,0.35)]' : 'border-[var(--border)] hover:bg-[var(--today-chip)]'}`}>
-          <span className="w-10 h-10 rounded-[10px] grid place-items-center shrink-0"
+          <span className="w-8 h-8 rounded-lg grid place-items-center shrink-0"
             style={{ background: `${i.tone}1F`, color: i.tone }}>
-            <Icon size={19}>{i.icon}</Icon>
+            <Icon size={16}>{i.icon}</Icon>
           </span>
           <span className="min-w-0 flex-1">
-            <span className={`block text-[15px] font-bold ${i.urgent ? 'text-[#B42318]' : 'text-[var(--text)]'}`}>{i.title}</span>
-            <span className="block text-[12.5px] text-[var(--text-2)] truncate">{i.sub}</span>
+            <span className={`block text-[13px] font-bold ${i.urgent ? 'text-[#B42318]' : 'text-[var(--text)]'}`}>{i.title}</span>
+            <span className="block text-[11.5px] text-[var(--text-2)] truncate">{i.sub}</span>
           </span>
-          <Icon size={16} width={2.2} className="text-[var(--text-3)]"><path d="m9 18 6-6-6-6" /></Icon>
+          <Icon size={14} width={2.2} className="text-[var(--text-3)]"><path d="m9 18 6-6-6-6" /></Icon>
         </button>
       ))}
     </section>
@@ -585,14 +585,14 @@ function QuickActions({ onRegisterCustomer, onNavigate }) {
     ['Price list', () => onNavigate('services'), <><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" /><circle cx="7.5" cy="7.5" r="1.5" /></>],
   ]
   return (
-    <section className={`today-rise ${card} p-5`} style={{ animationDelay: '140ms' }}>
-      <h3 className="text-[17px] font-extrabold text-[var(--text)]">Quick actions</h3>
-      <div className="grid grid-cols-2 gap-2.5 mt-3">
+    <section className={`today-rise ${card} p-4`} style={{ animationDelay: '140ms' }}>
+      <h3 className="text-[14px] font-extrabold text-[var(--text)]">Quick actions</h3>
+      <div className="grid grid-cols-2 gap-2 mt-2.5">
         {actions.map(([label, go, icon]) => (
           <button key={label} onClick={go}
-            className="rounded-[13px] border border-[var(--border)] px-2 py-4 flex flex-col items-center gap-2 text-[13.5px] font-semibold
+            className="rounded-xl border border-[var(--border)] px-2 py-2.5 flex flex-col items-center gap-1.5 text-[12px] font-semibold
               text-[var(--text)] hover:bg-[var(--today-chip)] active:scale-[0.98] transition-[background,transform]">
-            <Icon className="text-[var(--text-2)]">{icon}</Icon>
+            <Icon size={16} className="text-[var(--text-2)]">{icon}</Icon>
             {label}
           </button>
         ))}
@@ -624,11 +624,11 @@ function useTargetConfetti(me, userId) {
 
 function Skeleton() {
   return (
-    <div className="p-4 sm:p-6 grid lg:grid-cols-[minmax(0,1fr)_320px] gap-5">
+    <div className="p-4 sm:p-5 grid lg:grid-cols-[minmax(0,1fr)_280px] gap-4">
       <div className="space-y-4">
         <div className="h-16 w-72 rounded-xl bg-[var(--panel)] animate-pulse" />
-        <div className="grid grid-cols-2 min-[1380px]:grid-cols-4 gap-3">
-          {[0, 1, 2, 3].map(i => <div key={i} className="h-24 rounded-[18px] bg-[var(--panel)] animate-pulse" />)}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {[0, 1, 2, 3].map(i => <div key={i} className="h-16 rounded-[18px] bg-[var(--panel)] animate-pulse" />)}
         </div>
         <div className="h-72 rounded-[18px] bg-[var(--panel)] animate-pulse" />
       </div>
@@ -660,16 +660,16 @@ export default function AttendantOverview({
   // Two columns on a wide screen. On a phone, one: New job straight after the
   // greeting, then whatever is arriving, then the rest.
   return (
-    <div className="min-h-full bg-[var(--bg)] p-4 sm:p-6">
-      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-5 lg:items-start">
-        <div className="contents lg:flex lg:flex-col lg:gap-4 lg:min-w-0">
+    <div className="min-h-full bg-[var(--bg)] p-4 sm:p-5">
+      <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-4 lg:items-start">
+        <div className="contents lg:flex lg:flex-col lg:gap-3 lg:min-w-0">
           <div className="order-1 lg:order-none"><Hello user={user} me={me} closed={closed} /></div>
           <div className="order-4 lg:order-none"><Tiles me={me} /></div>
           <div className="order-3 lg:order-none empty:hidden"><ScanIn scans={scans} closed={closed} onStartJob={startJob} onOpenChat={onOpenChat} /></div>
           <div className="order-3 lg:order-none empty:hidden"><Incoming onNavigate={onNavigate} /></div>
           <div className="order-6 lg:order-none"><MyJobs jobs={jobs || []} onNavigate={onNavigate} /></div>
         </div>
-        <div className="contents lg:flex lg:flex-col lg:gap-4 lg:min-w-0">
+        <div className="contents lg:flex lg:flex-col lg:gap-3 lg:min-w-0">
           <div className="order-2 lg:order-none"><NewJobButton closed={closed} closesAt={shift?.recording_closes} onNewJob={onNewJob} /></div>
           <div className="order-7 lg:order-none"><MyShift shift={shift} closed={closed} /></div>
           <div className="order-5 lg:order-none"><NeedsYou needs={needs} onNavigate={onNavigate} onOpenChat={onOpenChat} /></div>
