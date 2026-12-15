@@ -62,7 +62,7 @@ function ShiftRail({ status }) {
                  : BRAND_RED
 
   return (
-    <div className="absolute left-0 right-0 bottom-0 h-[5px] bg-[#4a0a0f] pointer-events-none"
+    <div className="absolute left-0 right-0 bottom-0 h-[5px] bg-[var(--border)] pointer-events-none"
       role="progressbar" aria-label="Shift progress" aria-valuemin={0} aria-valuemax={100}
       aria-valuenow={Math.round(fill)}>
       <div className="h-full transition-[width] duration-700" style={{ width: `${fill}%`, background: color }} />
@@ -93,10 +93,13 @@ export default function AttendantTopbar({ user, onLogout, onMenuToggle, showMenu
     : '??'
 
   const sheetNumber = signOff?.sheet_number
+  const now = useNow()
+  const shiftOver = !!signOff?.shift_end && now >= new Date(signOff.shift_end).getTime()
+    && !DONE_PHASES.has(signOff?.phase)
 
   return (
-    <header className="octos-topbar relative bg-[var(--panel)] border-b border-[var(--border)] shrink-0" data-tauri-drag-region>
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between" data-tauri-drag-region>
+    <header className="octos-topbar octos-topbar-wide relative bg-[var(--panel)] border-b border-[var(--border)] shrink-0" data-tauri-drag-region>
+      <div className="max-w-[90rem] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between" data-tauri-drag-region>
 
         {/* Left */}
         <div className="flex items-center gap-3">
@@ -148,8 +151,16 @@ export default function AttendantTopbar({ user, onLogout, onMenuToggle, showMenu
                 {sheetNumber.split('-').pop()}
               </span>
               <span className="w-px h-3 bg-[var(--border)] hidden sm:block" />
-              <span className="hidden sm:inline text-[var(--text-3)]">Shift ends</span>
-              <span className="hidden sm:inline text-[var(--text)]">{clock(signOff?.shift_end)}</span>
+              {/* After the shift ends, what's left is signing off (15 Dec 2026). */}
+              {shiftOver
+                ? <>
+                    <span className="hidden sm:inline text-[var(--text-3)]">Sign off by</span>
+                    <span className="hidden sm:inline text-[var(--text)]">{clock(signOff?.deadline)}</span>
+                  </>
+                : <>
+                    <span className="hidden sm:inline text-[var(--text-3)]">Shift ends</span>
+                    <span className="hidden sm:inline text-[var(--text)]">{clock(signOff?.shift_end)}</span>
+                  </>}
             </div>
           )}
 

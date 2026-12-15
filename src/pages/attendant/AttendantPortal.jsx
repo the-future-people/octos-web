@@ -44,6 +44,10 @@ const icon = (children) => (
   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
 )
+// The open page in the menu (15 Dec 2026, the newer design): a soft red tile.
+const NAV_ON  = 'bg-[rgba(204,0,0,0.08)] text-[#CC0000] font-bold'
+const NAV_OFF = 'text-[var(--text-2)] hover:bg-[var(--bg)] hover:text-[var(--text)] font-medium'
+
 const NAV = [
   {
     key: 'overview', label: 'Today', section: 'WORKSPACE',
@@ -56,7 +60,7 @@ const NAV = [
     icon: icon(<><path d="M4 18h16"/><path d="M6 18a6 6 0 0 1 12 0"/><path d="M12 9V7"/><path d="M10 7h4"/></>),
   },
   {
-    key: 'collect', label: 'Pickup', section: 'WORKSPACE',
+    key: 'collect', label: 'Handover', section: 'WORKSPACE',
     // A bag going home
     icon: icon(<><path d="M6 7h12l1 13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/></>),
   },
@@ -200,11 +204,12 @@ export default function AttendantPortal() {
         signOff={signOff}
       />
       {/* Belt, date, floor load, machines up, promises kept: the same strip as the manager's */}
-      <BMInfoStrip user={user} />
+      <BMInfoStrip user={user} wide />
 
       {/* Body */}
       <div className="flex flex-1 overflow-hidden justify-center">
-        <div className="flex w-full max-w-6xl">
+        {/* Wider than the other portals (15 Dec 2026): Today runs two columns of real width */}
+        <div className="flex w-full max-w-[90rem]">
 
           {/* Mobile slide-in sidebar */}
           {mobileOpen && (
@@ -232,25 +237,16 @@ export default function AttendantPortal() {
                 </div>
                 {/* Mobile nav */}
                 <nav className="flex-1 overflow-y-auto px-3 py-4">
-                  {sections.map(section => (
-                    <div key={section} className="mb-4">
-                      <div className="text-[9px] font-black text-[var(--text-3)] uppercase
-                        tracking-widest px-2 mb-1">{section}</div>
-                      {NAV.filter(n => n.section === section).map(item => (
-                        <button key={item.key} onClick={() => handleNav(item.key)}
-                          className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl
-                            text-sm font-semibold transition-colors mb-0.5 text-left
-                            ${page === item.key
-                              ? 'octos-nav-active'
-                              : 'text-[var(--text-2)] hover:bg-[var(--bg)] hover:text-[var(--text)]'
-                            }`}>
-                          <span className="shrink-0">{item.icon}</span>
-                          {item.label}
-                          {item.key === 'inbox' && <NavBadge {...badge} />}
-                          {item.key === 'work' && <WorkCount n={waitingWork} />}
-                        </button>
-                      ))}
-                    </div>
+                  {NAV.map(item => (
+                    <button key={item.key} onClick={() => handleNav(item.key)}
+                      className={`w-full flex items-center gap-3.5 px-3.5 py-3 rounded-xl
+                        text-[15px] transition-colors mb-1 text-left
+                        ${page === item.key ? NAV_ON : NAV_OFF}`}>
+                      <span className="shrink-0">{item.icon}</span>
+                      {item.label}
+                      {item.key === 'inbox' && <NavBadge {...badge} />}
+                      {item.key === 'work' && <WorkCount n={waitingWork} />}
+                    </button>
                   ))}
                 </nav>
                 <OnShift />
@@ -259,34 +255,23 @@ export default function AttendantPortal() {
           )}
 
           {/* Desktop sidebar — icon only on sm, full on md+ */}
-          <aside className="hidden sm:flex md:w-56 sm:w-12 shrink-0 bg-[var(--panel)]
+          <aside className="hidden sm:flex md:w-60 sm:w-12 shrink-0 bg-[var(--panel)]
             border-r border-[var(--border)] flex-col overflow-y-auto">
 
             {/* Full labels — md+, with who is on shift at the foot */}
-            <div className="hidden md:flex flex-col min-h-full pt-3">
-              {sections.map(section => (
-                <div key={section} className="mb-4">
-                  <div className="text-[9px] font-black text-[var(--text-3)] uppercase
-                    tracking-widest px-5 pt-3 pb-1">{section}</div>
-                  {NAV.filter(n => n.section === section).map(item => (
-                    <div key={item.key} className="px-3 py-0.5">
-                      <button onClick={() => handleNav(item.key)}
-                        className={`w-full flex items-center gap-3 px-4 py-2 text-sm
-                          transition-colors text-left rounded-lg
-                          ${page === item.key
-                            ? 'octos-nav-active'
-                            : 'text-[var(--text-2)] hover:bg-[var(--bg)] font-medium'
-                          }`}>
-                        <span className="shrink-0">{item.icon}</span>
-                        {item.label}
-                        {item.key === 'inbox' && <NavBadge {...badge} />}
-                        {item.key === 'work' && <WorkCount n={waitingWork} />}
-                      </button>
-                    </div>
-                  ))}
-                </div>
+            <div className="hidden md:flex flex-col min-h-full pt-4 px-3">
+              {NAV.map(item => (
+                <button key={item.key} onClick={() => handleNav(item.key)}
+                  className={`w-full flex items-center gap-3.5 px-3.5 py-2.5 mb-1 text-[15px]
+                    transition-colors text-left rounded-xl
+                    ${page === item.key ? NAV_ON : NAV_OFF}`}>
+                  <span className="shrink-0">{item.icon}</span>
+                  {item.label}
+                  {item.key === 'inbox' && <NavBadge {...badge} />}
+                  {item.key === 'work' && <WorkCount n={waitingWork} />}
+                </button>
               ))}
-              <div className="mt-auto pt-3"><OnShift /></div>
+              <div className="mt-auto pt-3 -mx-3"><OnShift /></div>
             </div>
 
             {/* Icons only — sm */}
@@ -302,11 +287,7 @@ export default function AttendantPortal() {
                     <button key={item.key} onClick={() => handleNav(item.key)}
                       title={item.label}
                       className={`relative w-full flex items-center justify-center py-3
-                        transition-colors
-                        ${page === item.key
-                          ? 'octos-nav-active octos-nav-icon'
-                          : 'text-[var(--text-2)] hover:bg-[var(--bg)]'
-                        }`}>
+                        transition-colors ${page === item.key ? NAV_ON : NAV_OFF}`}>
                       {item.icon}
                       {item.key === 'inbox' && <NavDot {...badge} />}
                       {item.key === 'work' && <WorkCount n={waitingWork} dot />}

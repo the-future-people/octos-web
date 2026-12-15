@@ -58,7 +58,7 @@ function promisesItem(p) {
   }
 }
 
-export default function BMInfoStrip({ user }) {
+export default function BMInfoStrip({ user, wide = false }) {
   const branch = user?.branch_detail || {}
   const today  = new Date().toLocaleDateString('en-GH', { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -104,7 +104,8 @@ export default function BMInfoStrip({ user }) {
   return (
     // Not on phones (18 Nov 2026): the screen's height is better spent on the page.
     <div className="hidden sm:block bg-[var(--panel)] border-b border-[var(--border)] shrink-0">
-      <div className="max-w-6xl mx-auto relative">
+      {/* wide: the attendant's portal runs to 90rem (15 Dec 2026) */}
+      <div className={`${wide ? 'max-w-[90rem]' : 'max-w-6xl'} mx-auto relative`}>
         <div
           ref={scrollRef}
           onScroll={checkScroll}
